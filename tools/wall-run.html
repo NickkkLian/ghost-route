@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<meta charset="UTF-8">
+<title>wall run (test page for tools/make-wall.mjs)</title>
+<script type="module">
+  import { scanClip } from '../src/ui/figures.js';
+  window.runWall = async (url, name) => {
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], name, { type: 'video/mp4' });
+    const scan = await scanClip(file);
+    let bin = '';
+    const d = scan.plate.data;
+    for (let i = 0; i < d.length; i += 0x8000) bin += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000));
+    return { file: name, duration: scan.duration, fallback: scan.fallback, plate: { width: scan.plate.width, height: scan.plate.height, rgb: btoa(bin) }, samples: scan.samples };
+  };
+  window.ready = true;
+</script>

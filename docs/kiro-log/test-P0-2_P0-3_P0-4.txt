@@ -1,0 +1,17 @@
+
+> test
+> node --test
+
+✔ test/blockmatch.test.js (25.793625ms)
+✔ test/holds.test.js (24.139958ms)
+✔ test/outline.test.js (23.106459ms)
+✔ test/region.test.js (22.672208ms)
+✔ test/timemap.test.js (22.002708ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34.971083

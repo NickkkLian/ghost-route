@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+# raw footage stays out of the repo; only small demo clips go in samples/
+local/
+*.mov
+# .kiro/ is NOT ignored on purpose: the hackathon judges read it

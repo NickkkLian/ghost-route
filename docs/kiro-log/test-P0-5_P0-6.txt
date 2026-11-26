@@ -1,0 +1,31 @@
+
+> test
+> node --test
+
+✔ test/blockmatch.test.js (27.51425ms)
+✔ findColourClusters finds 3 red blobs (1.295125ms)
+✔ findColourClusters ignores tiny blobs (0.312708ms)
+✔ findColourClusters returns at most 20 largest (1.240791ms)
+✔ addHold adds a hold to the list (0.444708ms)
+✔ removeHold removes a hold by id (0.216667ms)
+✔ replaceHold replaces a hold by id (0.263042ms)
+✔ serialise and parse roundtrip (0.152333ms)
+✔ parse returns empty list on bad input (0.400292ms)
+✔ parse handles null and undefined (0.044666ms)
+✔ maskToOutline gives 4-corner polygon for square mask (0.572625ms)
+✔ maskToOutline returns empty for empty mask (0.068875ms)
+✔ maskToOutline gives larger outline for two blobs (0.108833ms)
+✔ growRegion finds solid square exactly (0.647875ms)
+✔ growRegion stops at maxRadius (0.810375ms)
+✔ growRegion with tolerance 0 gives only identical pixels (0.072708ms)
+✔ growRegion with seed outside image returns empty (0.063291ms)
+✔ growRegion finds noisy square (0.078916ms)
+✔ test/timemap.test.js (23.626917ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46.357959

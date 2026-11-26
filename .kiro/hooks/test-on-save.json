@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run tests when image maths changes",
+      "description": "Runs the Node test suite after any file under src/lib or test is saved, so a broken function shows up at once.",
+      "trigger": "PostFileSave",
+      "matcher": "(src/lib/|test/).*\\.js$",
+      "action": { "type": "command", "command": "node --test" }
+    }
+  ]
+}

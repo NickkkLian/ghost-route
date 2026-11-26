@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<meta charset="UTF-8">
+<title>pose run (test page for tools/make-pose.mjs)</title>
+<script type="module">
+  import { scanClip } from '../src/ui/figures.js';
+  import { scanPose } from '../src/ui/pose.js';
+  window.runPose = async (url, name) => {
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], name, { type: 'video/mp4' });
+    const scan = await scanClip(file);
+    const t0 = performance.now();
+    const pose = await scanPose(file, scan);
+    return { name, duration: scan.duration, ms: Math.round(performance.now() - t0), tried: pose.tried, found: pose.found, coverage: pose.coverage, frames: pose.frames, centroids: scan.samples.map((s) => ({ t: s.t, cx: s.cx, cy: s.cy })) };
+  };
+  window.ready = true;
+</script>

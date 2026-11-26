@@ -1,0 +1,50 @@
+
+> test
+> node --test
+
+✔ test/blockmatch.test.js (30.322125ms)
+✔ findColourClusters finds 3 red blobs (1.283042ms)
+✔ findColourClusters ignores tiny blobs (0.295583ms)
+✔ findColourClusters returns at most 20 largest (1.278833ms)
+✔ figureMask: identical frame and plate give zero mask (0.423583ms)
+✔ figureMask: changed pixel gives mask at that pixel (0.133833ms)
+✔ figureMask: small difference below threshold gives zero (0.061292ms)
+✔ figureMask: morphology removes isolated pixels (0.064084ms)
+✔ figureMask: connected region survives morphology (0.614375ms)
+✔ figureMask: handles edge case of 1x1 image (0.089917ms)
+✔ addHold adds a hold to the list (0.484083ms)
+✔ removeHold removes a hold by id (0.06675ms)
+✔ replaceHold replaces a hold by id (0.213208ms)
+✔ serialise and parse roundtrip (0.138875ms)
+✔ parse returns empty list on bad input (0.760583ms)
+✔ parse handles null and undefined (0.066458ms)
+✔ maskToOutline gives 4-corner polygon for square mask (0.558791ms)
+✔ maskToOutline returns empty for empty mask (0.070291ms)
+✔ maskToOutline gives larger outline for two blobs (0.105208ms)
+✔ growRegion finds solid square exactly (0.562166ms)
+✔ growRegion stops at maxRadius (1.211708ms)
+✔ growRegion with tolerance 0 gives only identical pixels (0.107167ms)
+✔ growRegion with seed outside image returns empty (0.064584ms)
+✔ growRegion finds noisy square (0.094333ms)
+✔ ghostTimeAt: at start, ghost is at its start marker (0.368208ms)
+✔ ghostTimeAt: at middle, ghost advances by elapsed time × speedRatio (0.058166ms)
+✔ ghostTimeAt: before main start, ghost hidden by default (0.042708ms)
+✔ ghostTimeAt: before main start, ghost visible when showBeforeStart is true (0.43975ms)
+✔ ghostTimeAt: after ghost end, holds last frame when holdLast is true (0.054292ms)
+✔ ghostTimeAt: after ghost end, fades when holdLast is false (0.040708ms)
+✔ ghostTimeAt: speed ratio 2 means ghost plays twice as fast (0.04575ms)
+✔ ghostTimeAt: ghost time clamped to [0, ghostDuration] (0.07075ms)
+✔ ghostTimeAt: negative elapsed time clamps ghost to start (0.058708ms)
+✔ median of 3 frames with moving object removes object (0.4295ms)
+✔ median with even number of frames (0.069208ms)
+✔ single frame returns copy (0.733584ms)
+✔ handles empty frames array (0.257ms)
+✔ validates consistent dimensions (0.096542ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 52.756959
