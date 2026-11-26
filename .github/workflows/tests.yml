@@ -1,0 +1,23 @@
+# Runs the unit tests on every push. The site itself is served by GitHub Pages straight from the main branch
+# (Settings > Pages > Deploy from a branch: main, / (root)); .nojekyll keeps every file as it is.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: npm test

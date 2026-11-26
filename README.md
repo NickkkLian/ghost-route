@@ -60,15 +60,12 @@ Before each release:
 
 ## Deploy to GitHub Pages
 
-The site is plain files. The workflow `.github/workflows/pages.yml` runs `npm test`, copies the files the page loads (`index.html`, `styles.css`, `src/`, `samples/`, `docs/design/`) and publishes them.
+The site is plain files served straight from the repository; there is no build step. The workflow `.github/workflows/tests.yml` runs `npm test` on every push.
 
 1. Make sure everything is committed and the tests pass (`npm test`, `npm run smoke`).
 2. Push the repository to GitHub.
-3. On GitHub, open the repository's **Settings**, then **Pages**. Under **Build and deployment**, set **Source** to **GitHub Actions**. (One time only.)
-4. Open the **Actions** tab. The workflow "Deploy to GitHub Pages" runs on every push to `main`; to run it by hand, choose it and press **Run workflow**.
-5. When it finishes, the live address is `https://<user>.github.io/<repository>/`.
-6. Open that address in a fresh browser window and run the manual check list above on it, especially the demo (the clips are fetched over the network) and **Save video**.
-7. Put the live address in the "Live link" line at the top of this file and commit.
+3. On GitHub, open **Settings**, then **Pages**. Under **Build and deployment**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`. (One time only; the `.nojekyll` file keeps every file as it is.)
+4. After a minute the live address is `https://<user>.github.io/<repository>/`. Open it in a fresh browser window and run the manual check list above on it, especially the demo (the clips are fetched over the network) and **Save video**.
 
 Notes:
 
