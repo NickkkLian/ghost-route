@@ -297,6 +297,24 @@ export class Stage {
     this.retargetView();
   }
 
+  /**
+   * Where the race clock plate is on the page (viewport px), so nothing else is put over it.
+   * @returns {{left: number, top: number, right: number, bottom: number} | null} null when no clip is shown
+   */
+  clockBox() {
+    const main = this.player && this.player.main;
+    if (!this.W || !main || main.readyState < 2 || main.videoWidth === 0) return null;
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width === 0) return null;
+    const side = this.sideBySide && this.player.hasGhost();
+    const u = (side ? this.W / 2 : this.W) / 720;
+    const k = r.width / this.W;
+    const c = CANVAS.clock;
+    const left = r.left + c.x * u * k;
+    const top = r.top + c.y * u * k;
+    return { left, top, right: left + c.w * u * k, bottom: top + c.h * u * k };
+  }
+
   /** Where the whole frame lands on the canvas. */
   frameRect() {
     const v = this.view;

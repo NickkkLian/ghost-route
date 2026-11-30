@@ -58,11 +58,17 @@ export function timeAtHeight(path, height) {
  * @param {number} mainTime - seconds since your start marker
  * @returns {{gap: number, leader: 'you' | 'ghost' | 'level', yourHeight: number, ghostHeight: number, ghostNeverGotThere: boolean}}
  *   gap in seconds; leader is 'level' when the gap is within 0.15 s; when the ghost never got
- *   as high, the gap is at least how long the ghost still has before its climb ends.
+ *   as high, the gap is at least how long the ghost still has before its climb ends. Once your
+ *   climb is finished (see climbFinished) the gap is the race result from finishedResult, so the
+ *   chip, the status line and the route card give the same number.
  */
 export function computeGap(yourPath, ghostPath, mainTime) {
   const yourHeight = heightAt(yourPath, mainTime);
   const ghostHeight = heightAt(ghostPath, mainTime);
+  if (climbFinished(yourPath, mainTime)) {
+    const r = finishedResult(yourPath, ghostPath);
+    return { gap: r.gap, leader: r.leader, yourHeight, ghostHeight, ghostNeverGotThere: !r.ghostReached };
+  }
   const ghostTime = timeAtHeight(ghostPath, yourHeight - 1e-9);
   const yourTime = Math.min(timeAtHeight(yourPath, yourHeight - 1e-9) ?? mainTime, mainTime);
   let gap;
@@ -76,6 +82,42 @@ export function computeGap(yourPath, ghostPath, mainTime) {
   }
   const leader = Math.abs(gap) < 0.15 ? 'level' : gap > 0 ? 'you' : 'ghost';
   return { gap, leader, yourHeight, ghostHeight, ghostNeverGotThere };
+}
+
+/** How close to your high point counts as having reached it (a share of the route). */
+export const REACH_SLACK = 0.02;
+/** Your climb counts as finished from this many seconds before your clip's last reading. */
+export const FINISH_LEAD = 0.2;
+
+/**
+ * Is your climb over at this time? True from FINISH_LEAD seconds before your path ends.
+ * @param {Array<{t: number, height: number}>} yourPath
+ * @param {number} mainTime - seconds since your start marker
+ * @returns {boolean} false for an empty path
+ */
+export function climbFinished(yourPath, mainTime) {
+  return yourPath.length > 0 && mainTime >= yourPath[yourPath.length - 1].t - FINISH_LEAD;
+}
+
+/**
+ * The result of a finished race: when each climb first got to your high point
+ * (within REACH_SLACK of it). This is the race's finish line, so it does not depend on
+ * where you happen to hang or sag when your clip ends.
+ * @param {Array<{t: number, height: number}>} yourPath
+ * @param {Array<{t: number, height: number}>} ghostPath
+ * @returns {{top: number, yourTime: number, ghostTime: number | null, ghostReached: boolean, gap: number, leader: 'you' | 'ghost' | 'level'} | null}
+ *   gap positive when you got there first; when the ghost never got there, gap as in computeGap; null for an empty path
+ */
+export function finishedResult(yourPath, ghostPath) {
+  if (yourPath.length === 0) return null;
+  const top = Math.max(...yourPath.map((p) => p.height));
+  const yourTime = timeAtHeight(yourPath, top - REACH_SLACK) ?? yourPath[0].t;
+  const ghostTime = timeAtHeight(ghostPath, top - REACH_SLACK);
+  const ghostReached = ghostTime !== null;
+  const ghostEnd = ghostPath.length ? ghostPath[ghostPath.length - 1].t : 0;
+  const gap = ghostReached ? ghostTime - yourTime : Math.max(ghostEnd - yourTime, 0) + 0.2;
+  const leader = Math.abs(gap) < 0.15 ? 'level' : gap > 0 ? 'you' : 'ghost';
+  return { top, yourTime, ghostTime, ghostReached, gap, leader };
 }
 
 /**

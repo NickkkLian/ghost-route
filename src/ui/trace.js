@@ -23,6 +23,7 @@ export class Trace {
     this.ctx = null;
     this.listeners = new Map();
     this.data = null;
+    this.boxes = {};
     this.sec = 0; // the playhead, seconds since your start marker
     this.selected = null;
     this.W = 0;
@@ -185,6 +186,7 @@ export class Trace {
     if (!ctx || this.W < 20) return;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
+    this.boxes = {}; // where the legend and the playhead were drawn (CSS px), for the smoke test
     ctx.fillStyle = LOOK.night1 || '#10161A';
     ctx.fillRect(0, 0, this.W, this.H);
     const p = this.plot();
@@ -394,8 +396,15 @@ export class Trace {
     ctx.font = '500 14px Barlow, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    let x = p.x0 + 12;
+    // top-left of the plot, unless the playhead runs through it: then top-right, so the two never meet
+    const width = 24 + ctx.measureText('You').width + (d.ghostPath ? 16 + 24 + ctx.measureText('Ghost').width : 0);
+    const head = this.xOf(this.sec);
+    const clear = 10; // the playhead's handle and a little air
+    const left = p.x0 + 12;
+    const hitsLeft = head > left - clear && head < left + width + clear;
+    let x = hitsLeft ? Math.max(left, p.x1 - 12 - width) : left;
     const y = p.y0 + 8;
+    this.boxes.legend = { x, y: y - 9, w: width, h: 18 };
     const entry = (label, colour, dash) => {
       ctx.strokeStyle = colour;
       ctx.lineWidth = 2;
@@ -441,6 +450,8 @@ export class Trace {
     ctx.fillRect(cx - w / 2 - 6, p.y1 + 3, w + 12, 20);
     ctx.fillStyle = LOOK.chalk;
     ctx.fillText(label, cx, p.y1 + 13.5);
+    this.boxes.playhead = { x: x - 4.5, y: p.y0 - 9, w: 9, h: p.y1 - p.y0 + 9 };
+    this.boxes.time = { x: cx - w / 2 - 6, y: p.y1 + 3, w: w + 12, h: 20 };
     // the two dots riding the lines
     const dot = (path, colour, ring) => {
       if (!path || path.length === 0) return;

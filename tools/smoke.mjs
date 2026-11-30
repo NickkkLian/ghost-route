@@ -135,7 +135,22 @@ try {
   check(toRace < 2000, `the race is on screen within 2 s of pressing the demo (${toRace} ms), Body trace already on`);
   check(await chrome.evaluate(`document.getElementById('hint').hidden && !document.querySelector('.hint-target')`), 'P2-4: the demo shows no hint');
   check(await chrome.evaluate(`document.querySelector('.stats').hidden && document.getElementById('save-card-btn').hidden`), 'the result numbers and the route card wait until the race has been run');
-  await new Promise((r) => setTimeout(r, 6000));
+  // the trace's legend and the playhead (its line, handle and time) never overlap early in the race
+  const traceOverlap = `(() => {
+    const t = window.ghostRoute.trace; const b = t.boxes;
+    const meet = (a, c) => !!a && !!c && a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
+    return { sec: Math.round(t.sec * 10) / 10, legend: !!b.legend, hit: meet(b.legend, b.playhead) || meet(b.legend, b.time) };
+  })()`;
+  const earlyHits = [];
+  let earlySamples = 0;
+  for (let i = 0; i < 20; i++) {
+    const o = await chrome.evaluate(traceOverlap);
+    if (o.legend) earlySamples++;
+    if (o.hit) earlyHits.push(o.sec);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  check(earlySamples > 10 && earlyHits.length === 0, `1440 px: the trace legend and the playhead time never overlap in the first 3 s of the race (${earlySamples} looks, overlap at ${JSON.stringify(earlyHits)})`);
+  await new Promise((r) => setTimeout(r, 3000));
   const chalk = await countPixels('r > 215 && g > 215 && b > 205');
   check(chalk > 150, `hold outlines drawn (${chalk} chalk pixels, need > 150)`);
   const ecto = await countPixels('g > 200 && g > r + 30 && b > 150 && b < g');
@@ -159,6 +174,21 @@ try {
   const seekTo = (t) => chrome.evaluate(`(() => { const s = document.querySelector('.scrub'); s.value = ${t === 'end' ? 's.max' : t}; s.dispatchEvent(new Event('input')); })()`);
   const text = (sel) => chrome.evaluate(`document.querySelector(${JSON.stringify(sel)}).textContent`);
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  for (const [w, hgt, mobile] of [[1230, 860, false], [390, 844, true], [1440, 900, false]]) {
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: w, height: hgt, deviceScaleFactor: 1, mobile });
+    await pause(500);
+    const hits = [];
+    let looks = 0;
+    for (let t = 0; t <= 4; t += 0.2) {
+      await chrome.evaluate(`(() => { const g = window.ghostRoute; const s = document.querySelector('.scrub'); s.value = g.player.mainStart + ${t.toFixed(1)}; s.dispatchEvent(new Event('input')); })()`);
+      await pause(80);
+      const o = await chrome.evaluate(traceOverlap);
+      looks++;
+      if (o.hit) hits.push(o.sec);
+    }
+    check(hits.length === 0, `${w} px: the trace legend and the playhead time do not overlap from 0 to 4 s (${looks} looks${w === 390 ? ', the phone trace has no legend' : ''}, overlap at ${JSON.stringify(hits)})`);
+  }
 
   // P0-15: the Line up popover and its start markers
   await clickText('Line up');
@@ -628,6 +658,21 @@ try {
   await chrome.evaluate(`(() => { const g = window.ghostRoute; const p = g.stage.race.yourPath; g.player.seek(g.player.mainStart + p[p.length - 1].t - 0.6); })()`);
   await waitFor(() => chrome.evaluate(`!document.getElementById('grave-btn').hidden`), 'the graveyard offer at the end of the climb', 10000);
   await clickText('Pause').catch(() => {});
+  // the finished race: the Result chip, the status line and the route card give the same gap, same way round
+  await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.card.sentence`), 'the route card sentence', 30000);
+  await waitFor(() => chrome.evaluate(`/^You (are|and)/.test(document.getElementById('status').textContent)`), 'the race sentence after the finish', 5000).catch(() => {});
+  const ends = await chrome.evaluate(`({ chip: document.querySelector('.rchip').textContent, status: document.getElementById('status').textContent, card: window.ghostRoute.session.card.sentence })`);
+  const readGap = (str) => {
+    let m;
+    if ((m = /^([\d.]+) s (ahead|behind)$/.exec(str))) return `${m[1]} ${m[2] === 'ahead' ? 'you' : 'ghost'}`;
+    if ((m = /^You are ([\d.]+) s (ahead of|behind) your ghost\.$/.exec(str))) return `${m[1]} ${m[2] === 'ahead of' ? 'you' : 'ghost'}`;
+    if ((m = /^Beat my ghost by ([\d.]+) s$/.exec(str))) return `${m[1]} you`;
+    if ((m = /^My ghost is still ([\d.]+) s ahead$/.exec(str))) return `${m[1]} ghost`;
+    if (/^(Level|You and your ghost are level\.|Level with my ghost)$/.test(str)) return 'level';
+    return `? ${str}`;
+  };
+  const endGaps = [readGap(ends.chip), readGap(ends.status), readGap(ends.card)];
+  check(!endGaps[0].startsWith('?') && endGaps.every((g) => g === endGaps[0]), `the finished demo shows one gap in the Result chip, the status line and on the route card (${JSON.stringify(ends)})`);
   const roomy = await chrome.evaluate(`(() => { const r = document.getElementById('right'); return { over: r.scrollHeight - r.clientHeight, wide: document.documentElement.scrollWidth - innerWidth }; })()`);
   check(roomy.over <= 0 && roomy.wide <= 0, `at 1230 x 700 the offer fits beside the result title, nothing scrolls (${JSON.stringify(roomy)})`);
   await clickText('Save to graveyard');
@@ -680,6 +725,9 @@ try {
   await pause(500);
   const h1phone = await hintNow();
   check(h1phone && h1phone.wide <= 0 && h1phone.lines <= 40, `phone: the hint stays one line and nothing scrolls sideways (${JSON.stringify(h1phone)})`);
+  const hintClear = () => chrome.evaluate(`(() => { const h = document.getElementById('hint'); if (h.hidden) return null; const a = h.getBoundingClientRect(); const c = window.ghostRoute.stage.clockBox(); const t = document.querySelector('.hint-target').getBoundingClientRect(); const meet = (p, q) => !!q && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; return { clock: meet(a, c), target: meet(a, t), lines: Math.round(a.height), wide: document.documentElement.scrollWidth - innerWidth, hasClock: !!c }; })()`);
+  const c1phone = await hintClear();
+  check(c1phone && c1phone.hasClock && !c1phone.clock && !c1phone.target, `phone: step 1 covers neither the race clock nor its control (${JSON.stringify(c1phone)})`);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await pause(300);
   await clickText('Tap holds');
@@ -696,6 +744,12 @@ try {
   await pause(200);
   const h2 = await hintNow();
   check(h2 && h2.count === '2 of 3' && h2.text === 'Load an earlier attempt' && h2.target === 'Load an earlier attempt' && h2.gap >= 0 && h2.gap < 24, `after the first hold, step 2 sits beside the ghost's load button (${JSON.stringify(h2)})`);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await pause(500);
+  const c2phone = await hintClear();
+  check(c2phone && c2phone.hasClock && !c2phone.clock && !c2phone.target && c2phone.lines <= 40 && c2phone.wide <= 0, `390 px: step 2 covers neither the race clock nor the ghost's load button, one line, no sideways scroll (${JSON.stringify(c2phone)})`);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await pause(300);
   await clickText('Tapping holds');
   await chrome.send('DOM.setFileInputFiles', { files: [path.join(root, 'samples', 'climb-before.mp4')], objectId: await fileInput(1) });
   await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.scans.ghost`), 'the earlier attempt read', 60000);

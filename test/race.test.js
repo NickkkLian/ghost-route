@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeGap, heightAt, timeAtHeight, heightPath, detectStart } from '../src/lib/race.js';
+import { computeGap, heightAt, timeAtHeight, heightPath, detectStart, finishedResult, climbFinished } from '../src/lib/race.js';
+import { resultLine } from '../src/lib/cardtext.js';
 import fc from 'fast-check';
 
 // a climber who rises evenly from 0 to 1 in 10 s
@@ -76,6 +77,41 @@ test('computeGap: the gap does not grow while you wait at the top', () => {
   const mine = [...line(10), { t: 40, height: 1 }];
   assert.ok(Math.abs(computeGap(mine, line(14), 12).gap - 4) < 0.01);
   assert.ok(Math.abs(computeGap(mine, line(14), 30).gap - 4) < 0.01);
+});
+
+// you rise evenly to the top in 10 s, then sag to 0.9 by 12 s, where your clip ends;
+// the ghost rises evenly to the top in 9 s
+const sagging = [...line(10), { t: 11, height: 0.95 }, { t: 12, height: 0.9 }];
+
+test('finishedResult: the race is decided at your high point', () => {
+  const r = finishedResult(sagging, line(9));
+  assert.ok(near(r.yourTime, 9.8) && near(r.ghostTime, 8.82));
+  assert.ok(near(r.gap, -0.98));
+  assert.equal(r.leader, 'ghost');
+  assert.equal(r.ghostReached, true);
+});
+
+test('finishedResult: a ghost that never got that high leaves you ahead; no climb gives null', () => {
+  const r = finishedResult(line(10), line(10).slice(0, 6));
+  assert.equal(r.ghostReached, false);
+  assert.equal(r.ghostTime, null);
+  assert.equal(r.leader, 'you');
+  assert.equal(finishedResult([], line(9)), null);
+});
+
+test('climbFinished: true from 0.2 s before your clip ends, false before and for no climb', () => {
+  assert.equal(climbFinished(sagging, 11.9), true);
+  assert.equal(climbFinished(sagging, 11.7), false);
+  assert.equal(climbFinished([], 5), false);
+});
+
+test('R-P1-4.5 regression: at the end of the climb the chip gap is the card gap, not the gap where you sag at the end', () => {
+  // the demo race ended on "1.3 s behind" in the chip while the card said "My ghost is still 1.1 s ahead"
+  const live = computeGap(sagging, line(9), 12);
+  const card = finishedResult(sagging, line(9));
+  assert.ok(near(live.gap, -0.98), `live gap at the end was ${live.gap}`);
+  assert.equal(live.leader, 'ghost');
+  assert.equal(resultLine({ ...card, colour: 'yellow', hasGhost: true }), `My ghost is still ${Math.abs(live.gap).toFixed(1)} s ahead`);
 });
 
 // ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
@@ -164,5 +200,21 @@ test('R-P0-4.3 property: detectStart gives a time inside the clip, on a tenth of
     const s = detectStart(samples);
     assert.ok(s >= 0 && s <= Math.max(0, (samples.length - 1) * 0.125), `start ${s}`);
     assert.ok(near(s * 10, Math.round(s * 10), 1e-9), `start ${s} is not on a tenth`);
+  }), RUNS);
+});
+
+test('R-P1-4.5 property: once your climb is finished, the live gap and the card sentence carry the same number and direction', () => {
+  fc.assert(fc.property(pathArb, pathArb, fc.double({ min: 0, max: 0.2, noNaN: true }), (mine, ghost, early) => {
+    const t = end(mine) - early;
+    const live = computeGap(mine, ghost, t);
+    const card = finishedResult(mine, ghost);
+    assert.ok(near(live.gap, card.gap), `live ${live.gap}, card ${card.gap}`);
+    assert.equal(live.leader, card.leader);
+    const sentence = resultLine({ ...card, colour: 'yellow', hasGhost: true });
+    const n = Math.abs(card.gap).toFixed(1);
+    if (!card.ghostReached) assert.equal(live.leader, 'you');
+    else if (card.leader === 'you') assert.equal(sentence, `Beat my ghost by ${n} s`);
+    else if (card.leader === 'ghost') assert.equal(sentence, `My ghost is still ${n} s ahead`);
+    else assert.equal(sentence, 'Level with my ghost');
   }), RUNS);
 });

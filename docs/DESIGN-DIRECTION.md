@@ -193,7 +193,7 @@ One dark theme (the glow needs it) and English only: no theme or language button
 
 - Vertical axis = share of the climb: the start hold (0%) at the bottom, the top hold (100%) at the top, with 8% of the plot height kept free above and below. Do not align it to the picture's pixels: in the demo footage the route covers only the top third of the frame, and an aligned chart would be two-thirds empty. Horizontal axis = seconds since each climb's start marker, from 0 to the longer climb; ticks every 5 s, labels `0:05` in `--t-12` `--chalk-3` along the bottom, inside the plot.
 - Hold rows: one 1 px line per hold at its centre height, `--chalk` at 10% opacity. In a 28 px gutter at the left edge, a 8 px dot in the hold's own sampled colour.
-- No title. A legend in the top-left of the plot, 14 px: a short ember line and "You", a short dotted ecto line and "Ghost".
+- No title. A legend in the top-left of the plot, 14 px: a short ember line and "You", a short dotted ecto line and "Ghost". While the playhead runs through it (the first seconds of a race) the legend sits in the top-right instead, so the two never overlap.
 - Your line: 2 px solid `--ember`. Ghost line: 2 px `--ecto`, dotted (`dash 1, 6`, round caps). Both smoothed (moving average over 0.3 s).
 - Between the two lines, fill with the colour of whoever is higher at that moment, 10% opacity. A wide band is where time was lost.
 - Move marks (when Beta Breakdown has data): 6 px dots on each line at each contact; filled for hands, ring for feet. The selected move's dot is 10 px with a 1 px `--chalk` ring.

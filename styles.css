@@ -1530,6 +1530,11 @@ body:not(.has-clips) .frame {
   border-top: none;
 }
 
+/* moved off the control so it does not cover the race clock: the ember ring on the control points instead */
+.hint[data-side="none"]::after {
+  display: none;
+}
+
 .hint-count {
   font-family: "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif;
   font-weight: 600;

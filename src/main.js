@@ -9,7 +9,7 @@ import { Controls, TEXT } from './ui/controls.js';
 import { Taps } from './ui/taps.js';
 import { scanClip } from './ui/figures.js';
 import { addHold, removeHold, serialise, parse, setHoldTag } from './lib/holds.js';
-import { heightPath, detectStart, heightAt } from './lib/race.js';
+import { heightPath, detectStart, heightAt, timeAtHeight, finishedResult, climbFinished, REACH_SLACK } from './lib/race.js';
 import { formatClock } from './ui/hud.js';
 import { Recorder, canRecord } from './ui/recorder.js';
 import { Trace } from './ui/trace.js';
@@ -19,7 +19,6 @@ import { scanPose } from './ui/pose.js';
 import { hipPath, smoothPath, centroidPath, MIN_COVERAGE } from './lib/posetrack.js';
 import { computeBeta, gapWords, swingSentence, holdTimeRows } from './lib/beta.js';
 import { kindOf } from './lib/moves.js';
-import { timeAtHeight } from './lib/race.js';
 import { Sound } from './ui/sound.js';
 import { cuesBetween, touchList, holdHeights, topTouchTime } from './lib/soundcues.js';
 import { Hints } from './ui/hints.js';
@@ -52,7 +51,7 @@ const session = {
   body: { on: false, busy: false, tracks: { main: null, ghost: null }, demoPose: null },
   beta: null,
   selectedMove: null,
-  card: { canvas: null, url: null, token: 0, open: false },
+  card: { canvas: null, url: null, token: 0, open: false, sentence: '' },
   sound: { look: null, route: null }, // the last look at the race, and what in it rings
   hints: { own: false, played: false, done: false }, // the three first-run hints, on your own video only
   tagHold: null, // the hold whose type-tag bar is open
@@ -73,7 +72,7 @@ function init() {
     stageWrap: document.getElementById('stage-wrap'),
   });
   session.hints.done = readHintsDone();
-  hints.init({ stageWrap: document.getElementById('stage-wrap'), status: document.getElementById('status') }, () => finishHints());
+  hints.init({ stageWrap: document.getElementById('stage-wrap'), status: document.getElementById('status'), avoid: () => [stage.clockBox()] }, () => finishHints());
   stage.init(document.getElementById('stage'), player);
   trace.init(document.getElementById('trace'));
   trace.on('seek', (sec) => {
@@ -837,7 +836,7 @@ function updateStats() {
     return;
   }
   const top = Math.max(...race.yourPath.map((p) => p.height));
-  const reached = timeAtHeight(race.yourPath, top - 0.02);
+  const reached = timeAtHeight(race.yourPath, top - REACH_SLACK);
   controls.setStats({
     time: reached === null ? '–' : formatClock(reached),
     moves: session.beta ? String(session.beta.rows.length) : '–',
@@ -849,9 +848,9 @@ function updateStats() {
 function cardFacts() {
   const race = stage.race;
   if (!race || race.yourPath.length === 0 || !session.mainFile || !session.scans.main || session.holds.length === 0) return null;
-  const top = Math.max(...race.yourPath.map((p) => p.height));
-  const yourTime = timeAtHeight(race.yourPath, top - 0.02) ?? 0;
-  const ghostTime = timeAtHeight(race.ghostPath, top - 0.02);
+  // the same result the chip and the status line show once the climb is finished
+  const result = finishedResult(race.yourPath, race.ghostPath);
+  const { top, yourTime } = result;
   const hasGhost = race.ghostPath.length > 0;
   return {
     stats: {
@@ -859,7 +858,7 @@ function cardFacts() {
       moves: session.beta ? String(session.beta.rows.length) : '–',
       high: `${Math.round(top * 100)}%`,
     },
-    sentence: resultLine({ yourTime, ghostTime, ghostReached: ghostTime !== null, colour: session.holds[0].colour || 'route', hasGhost, ghostFell: Boolean(race.fall) && race.fall.time <= yourTime + 0.5 }),
+    sentence: resultLine({ ...result, colour: session.holds[0].colour || 'route', hasGhost, ghostFell: Boolean(race.fall) && race.fall.time <= yourTime + 0.5 }),
   };
 }
 
@@ -900,6 +899,7 @@ async function drawCard() {
     });
     if (token !== card.token) return;
     card.canvas = canvas;
+    card.sentence = facts.sentence; // the result line on the card, as drawn
     const preview = controls.els.cardCanvas;
     preview.width = 270;
     preview.height = 480;
@@ -1129,7 +1129,7 @@ function uiLoop(now) {
   trace.setPlayhead(player.time - player.mainStart);
   soundTick();
   const climb = stage.race || session.ownClimb;
-  if (climb && climb.yourPath.length && player.time - player.mainStart >= climb.yourPath[climb.yourPath.length - 1].t - 0.2) {
+  if (climb && climbFinished(climb.yourPath, player.time - player.mainStart)) {
     if (session.holdResult && stage.race) finishRace();
     if (!session.grave.finished) {
       session.grave.finished = true;

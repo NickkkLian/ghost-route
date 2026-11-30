@@ -17,7 +17,8 @@ export class Hints {
   }
 
   /**
-   * @param {{stageWrap: HTMLElement, status: HTMLElement}} roots
+   * @param {{stageWrap: HTMLElement, status: HTMLElement, avoid?: () => Array<{left: number, top: number, right: number, bottom: number} | null>}} roots
+   *   avoid: boxes the line must never cover (the race clock)
    * @param {() => void} onDismiss - the user pressed "×"
    */
   init(roots, onDismiss) {
@@ -67,7 +68,11 @@ export class Hints {
     this.place();
   }
 
-  /** Keep the line beside its control: under it in the top half of the window, above it in the bottom half. */
+  /**
+   * Keep the line beside its control: under it in the top half of the window, above it in the
+   * bottom half. When that would cover something that must stay readable (the race clock), slide it
+   * sideways along the control if the caret can still point at it, otherwise put it just past that thing.
+   */
   place() {
     const t = this.target;
     if (!t || this.step === null) return;
@@ -82,10 +87,26 @@ export class Hints {
     // above the pinned controls on a phone, the status line sits right over them: keep it readable
     const s = this.roots.status.getBoundingClientRect();
     if (!below && s.height > 0 && top < s.bottom && top + ch > s.top && getComputedStyle(this.roots.status).position === 'sticky') top = s.top - ch - GAP;
-    const left = Math.max(EDGE, Math.min(innerWidth - cw - EDGE, r.left + r.width / 2 - cw / 2));
-    this.el.dataset.side = below ? 'below' : 'above';
+    const mid = r.left + r.width / 2;
+    const fitX = (x) => Math.max(EDGE, Math.min(innerWidth - cw - EDGE, x));
+    let left = fitX(mid - cw / 2);
+    let pointing = true;
+    const keepClear = (this.roots.avoid ? this.roots.avoid() : []).filter(Boolean);
+    const hits = (x, y) => keepClear.find((b) => x < b.right && x + cw > b.left && y < b.bottom && y + ch > b.top);
+    const hit = hits(left, top);
+    if (hit) {
+      const slid = fitX(hit.right + GAP);
+      if (!hits(slid, top) && mid >= slid + 12 && mid <= slid + cw - 12) {
+        left = slid;
+      } else {
+        // past the thing in the way, on the far side from the control
+        top = below ? hit.bottom + GAP : hit.top - ch - GAP;
+        pointing = false;
+      }
+    }
+    this.el.dataset.side = pointing ? (below ? 'below' : 'above') : 'none';
     this.el.style.left = `${Math.round(left)}px`;
     this.el.style.top = `${Math.round(top)}px`;
-    this.el.style.setProperty('--caret', `${Math.round(Math.max(12, Math.min(cw - 12, r.left + r.width / 2 - left)))}px`);
+    this.el.style.setProperty('--caret', `${Math.round(Math.max(12, Math.min(cw - 12, mid - left)))}px`);
   }
 }
