@@ -434,6 +434,8 @@ Everything runs on the user's device in the browser. No video or data is uploade
 
 ### R-P2-4: Joint-angle strip
 
+**Status: proposed cut, not built (waiting for the owner's decision).** On the demo clips the pose readings are too unsteady for a strip: elbows are seen in only 50 to 73% of readings, the elbow angle jumps over 45° between two readings 13 to 40 times per clip, and the left and right shoulders swap 46 and 72 times (`node tools/measure-angles.mjs`, details under task P2-6). This is P2 ("polish if time allows"). If the owner accepts the cut, R-P2-4 is dropped; if not, 4.1 to 4.3 stand as written.
+
 **User Story:** As a climber, I want to see my elbow and knee angles over time, so that I can see where I was locked off.
 
 **Acceptance Criteria:**
@@ -452,7 +454,7 @@ Everything runs on the user's device in the browser. No video or data is uploade
 
 **Acceptance Criteria:**
 
-5.1. WHEN the user finishes a climb THE SYSTEM SHALL offer "Save to graveyard" which stores: a thumbnail (the frame where the climber is highest), the date, the result (sent or fell at n%), the high point, and the ghost file (pose track, holds, timings) in `localStorage` under `ghost-route:graveyard`.
+5.1. WHEN the user finishes a climb THE SYSTEM SHALL offer "Save to graveyard" which stores: a thumbnail (the moment where the climber is highest, drawn from the body path and the holds, so no video pixels are kept, see 5.4), the date, the result (sent or fell at n%), the high point, and the ghost file (pose track, holds, timings) in `localStorage` under `ghost-route:graveyard`.
 
 5.2. THE SYSTEM SHALL show a "Past attempts" button that opens a list: one row per attempt, with the thumbnail, date, result, and high point.
 

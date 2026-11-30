@@ -25,6 +25,8 @@ import { cuesBetween, touchList, holdHeights, topTouchTime } from './lib/soundcu
 import { Hints } from './ui/hints.js';
 import { hintStep, hintsDone, HINTS_KEY, HINTS_DONE } from './lib/hints.js';
 import { holdLabels } from './lib/cardtext.js';
+import { makeAttempt, attemptGhost } from './lib/graveyard.js';
+import { readGraveyard, keepAttempt, drawThumb } from './ui/graveyard.js';
 
 const player = new Player();
 const stage = new Stage();
@@ -54,6 +56,7 @@ const session = {
   sound: { look: null, route: null }, // the last look at the race, and what in it rings
   hints: { own: false, played: false, done: false }, // the three first-run hints, on your own video only
   tagHold: null, // the hold whose type-tag bar is open
+  grave: { list: [], finished: false, saved: false }, // past attempts kept on this device; this climb was watched to its end / kept
 };
 const reading = { main: null, ghost: null };
 let nextTick = 0;
@@ -91,6 +94,7 @@ function init() {
   controls.setSwitch('zoom', true);
   controls.setClipNames(null, null);
   controls.setMoves({ state: 'off' });
+  refreshPast();
   controls.showMessage(TEXT.firstRunStatus);
   showFirstRun();
   keepStatusAboveControls();
@@ -243,6 +247,9 @@ async function openClip(file, which, opts = {}) {
     session.scans.main = null;
     session.hints.own = !opts.skipScan; // the demo opens with skipScan and never shows the hints
     session.hints.played = false;
+    session.grave.finished = false;
+    session.grave.saved = false;
+    refreshGraveOffer();
     closeTagBar(true);
     stage.onMainLoaded();
     controls.setClipsReady(true);
@@ -454,6 +461,9 @@ function wireControls() {
     refreshClipUi();
     rebuildRace();
     stage.setBody({ on: session.body.on, main: t.main, ghost: t.ghost });
+    session.grave.finished = false;
+    session.grave.saved = false;
+    refreshGraveOffer();
     refreshHints();
   });
   controls.on('tag', (tag) => {
@@ -469,6 +479,8 @@ function wireControls() {
     refreshCard();
   });
   controls.on('closeTags', () => closeTagBar(true));
+  controls.on('saveGrave', saveToGraveyard);
+  controls.on('pickPast', pickPast);
 }
 
 /** The number a hold carries on the picture and the card: its reach order, or its place in the list. */
@@ -752,6 +764,7 @@ function rebuildBeta() {
   updateStats();
   refreshCard();
   session.sound.route = soundRoute();
+  refreshGraveOffer();
 }
 
 /** What rings during the race: each hand reaching a hold, and the moment you reach the top. */
@@ -937,19 +950,11 @@ function saveCard() {
 
 /** "Export ghost file": the body path of your climb as a small file, with no video in it. */
 function exportGhost() {
-  const track = session.body.tracks.main;
-  if (!track || track.mode !== 'pose') {
+  const text = ownGhostText();
+  if (!text) {
     controls.showMessage(TEXT.ghostFileNeedsBody, true);
     return;
   }
-  const text = serialiseGhost({
-    track: track.frames,
-    holds: session.holds,
-    start: player.mainStart,
-    duration: player.mainDuration(),
-    aspect: stage.videoH / stage.videoW,
-    fall: null,
-  });
   const name = `ghost-route-ghost-${stamp()}.json`;
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = document.createElement('a');
@@ -961,6 +966,20 @@ function exportGhost() {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   controls.showMessage(TEXT.ghostFileSaved(name));
   session.pinned = true;
+}
+
+/** Your climb as a ghost file's text, or null when your body has not been read with the pose model. */
+function ownGhostText() {
+  const track = session.body.tracks.main;
+  if (!track || track.mode !== 'pose') return null;
+  return serialiseGhost({
+    track: track.frames,
+    holds: session.holds,
+    start: player.mainStart,
+    duration: player.mainDuration(),
+    aspect: stage.videoH / stage.videoW,
+    fall: null,
+  });
 }
 
 /** "Load ghost file": race a friend's body path over your own video. */
@@ -975,12 +994,66 @@ async function loadGhostFile(file) {
     controls.showMessage(TEXT.ghostFileBad, true);
     return;
   }
+  await raceFileGhost(data, TEXT.ghostFileLoaded(data.made));
+}
+
+/** The past attempts in the header list. */
+function refreshPast() {
+  const list = readGraveyard();
+  session.grave.list = list;
+  controls.setPast(list, (canvas, id) => {
+    const a = list.find((x) => x.id === id);
+    drawThumb(canvas, attemptGhost(a), a ? a.thumbT : null);
+  });
+}
+
+/** "Save to graveyard" is offered once your climb has been watched to its end and your body was read. */
+function refreshGraveOffer() {
+  const g = session.grave;
+  const track = session.body.tracks.main;
+  controls.setGraveOffer(g.finished && !g.saved && Boolean(track && track.mode === 'pose') && session.holds.length > 0);
+}
+
+/** Keep this climb on this device: its body path, the date, sent or fell, and the high point. */
+function saveToGraveyard() {
+  const text = ownGhostText();
+  const climb = stage.race || session.ownClimb;
+  if (!text || !climb || climb.yourPath.length === 0) return;
+  const high = Math.max(...climb.yourPath.map((p) => p.height));
+  const contacts = session.beta && session.beta.contacts;
+  const sent = (contacts ? topTouchTime(contacts.main, player.mainStart, session.holds) !== null : false) || high >= 0.97;
+  const list = keepAttempt(makeAttempt({ ghostText: text, when: new Date(), sent, high }));
+  session.pinned = true;
+  if (!list) {
+    controls.showMessage(TEXT.graveFull, true);
+    return;
+  }
+  session.grave.saved = true;
+  refreshGraveOffer();
+  refreshPast();
+  controls.showMessage(TEXT.graveSaved);
+}
+
+/** A past attempt was picked: race it as the ghost. @param {number} id */
+async function pickPast(id) {
+  if (!session.mainFile) return; // a past attempt races over your own clip: none is open yet
+  const a = session.grave.list.find((x) => x.id === id);
+  const data = attemptGhost(a);
+  if (!data) {
+    controls.showMessage(TEXT.graveBad, true);
+    return;
+  }
+  await raceFileGhost(data, TEXT.pastLoaded(TEXT.pastWhen(a.when)));
+}
+
+/** Race a body path with no video as the ghost. @param {object} data - a parsed ghost file @param {string} message */
+async function raceFileGhost(data, message) {
   stage.setFileGhost({ track: { mode: 'file', frames: data.track, path: smoothPath(hipPath(data.track)) }, start: data.start, made: data.made });
   if (!session.body.on) await toggleBody();
   else stage.setBody({ on: true, main: session.body.tracks.main, ghost: session.body.tracks.ghost });
   session.autoLightsOut = true;
   applyLights();
-  controls.showMessage(TEXT.ghostFileLoaded(data.made));
+  controls.showMessage(message);
   session.pinned = true;
   refreshHints();
 }
@@ -1055,9 +1128,13 @@ function placeTrace() {
 function uiLoop(now) {
   trace.setPlayhead(player.time - player.mainStart);
   soundTick();
-  if (session.holdResult && stage.race) {
-    const path = stage.race.yourPath;
-    if (path.length && player.time - player.mainStart >= path[path.length - 1].t - 0.2) finishRace();
+  const climb = stage.race || session.ownClimb;
+  if (climb && climb.yourPath.length && player.time - player.mainStart >= climb.yourPath[climb.yourPath.length - 1].t - 0.2) {
+    if (session.holdResult && stage.race) finishRace();
+    if (!session.grave.finished) {
+      session.grave.finished = true;
+      refreshGraveOffer();
+    }
   }
   if (now >= nextTick) {
     nextTick = now + 100;

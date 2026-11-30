@@ -442,14 +442,16 @@
   - Click to seek.
   - Manual check: angles update, locked-off flags show, click seeks.
   - _Requirements: R-P2-4.1, R-P2-4.2, R-P2-4.3_
+    - Not done: the demo readings are too noisy for a strip. `node tools/measure-angles.mjs`: elbows are seen in only 50 to 73% of readings (one every 0.14 s), the elbow angle jumps over 45° between two readings 13 to 40 times per clip (up to 171°), and still up to 105 to 144° after a 0.7 s median, the model swaps the left and right shoulder 46 and 72 times, and the only "locked off" stretch it would flag (ghost, 22.9 to 24.0 s) is after the ghost's fall. R-P2-4 in `requirements.md` is marked as a proposed cut waiting for the owner's decision.
 
-- [ ] **P2-7. Attempt graveyard**
+- [x] **P2-7. Attempt graveyard**
   - After a climb finishes: offer "Save to graveyard" button which stores {thumbnail (frame at highest point), date, result (sent or fell at n%), highPoint, ghostFile} in `localStorage` under `ghost-route:graveyard`.
   - Add "Past attempts" button: opens list with one row per attempt (thumbnail, date, result, high point).
   - Click an attempt: load its ghost file as the ghost.
   - Graveyard stores no video pixels or file names.
   - Manual check: save to graveyard, open list, pick attempt, it loads as ghost.
   - _Requirements: R-P2-5.1, R-P2-5.2, R-P2-5.3, R-P2-5.4_
+    - Checked after the review fix: `npm test`: 303 tests, 303 pass (`test/graveyard.test.js`: storage format, size and count limit, properties R-P2-5.1 round trip, limits and the attempt's high point and date, R-P2-5.3 picking gives back the kept ghost file, R-P2-5.4); `node tools/smoke.mjs`: SMOKE PASSED, 114 checks, including "Past attempts" switched off in the header and on the phone until a clip is open, the offer only after the climb, one 54 kB attempt kept with no file name or pixels, the list with its drawn thumbnail, Escape, the pick racing it as the ghost, and the phone header and card block at 390 px. The thumbnail is drawn from the body path, not a video frame (R-P2-5.1 now says so, to agree with 5.4).
 
 ### Block Matching (Optional P2)
 

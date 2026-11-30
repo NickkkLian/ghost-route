@@ -110,6 +110,10 @@ Computed when Body Trace provides pose data.
 - `ui/hints.js` draws one line ("1 of 3", the step, "×") beside the control it points at (Tap holds, the ghost chip's load button, Play), with a 1 px ember ring on that control. Step 1 also pulses the picture's edge three times (not with reduced motion). The steps list is not repeated in the right column.
 - Type tags: clicking a hold on the picture (outside Tap holds) or choosing a move opens a bar over the bottom of the picture: "Hold n", five chips, "×". `lib/holds.js` `setHoldTag`, `lib/cardtext.js` `holdLabels`, `lib/cardframe.js` `placeLabels` (number plate and tag chip beside each hold, inside the card, not on another label).
 
+### Attempt graveyard (P2-7)
+- "Save to graveyard" (small, secondary) sits beside the Result title once your climb has been watched to its end with your body read; it goes away once kept. Sent means your hand reached the top hold or you reached 97% of the climb.
+- "Past attempts" is a quiet icon button in the ghost chip, shown when something is kept and no earlier video is loaded; on a phone (no room in the header) it is a button in the route card block. It opens a list under the chip: one row per attempt with the thumbnail, the date and "Sent, high point 100%" or "Fell, high point 64%". Picking a row races it as a skeleton-only ghost, like a ghost file.
+
 ### Demo state
 Loaded from `samples/demo-holds.json` and `samples/demo-pose.json` when "Watch the demo climb" is pressed. Files contain:
 - holds array (9 yellow holds)
@@ -609,7 +613,7 @@ Check `window.matchMedia('(prefers-reduced-motion: reduce)').matches` at startup
 ### localStorage keys
 - `ghost-route:holds:<fileName>:<fileSize>` → serialised hold list
 - `ghost-route:ghostStrength` → number 0.3..0.9
-- `ghost-route:graveyard` → array of {thumbnail, date, result, highPoint, ghostFile}
+- `ghost-route:graveyard` → `{version: 'ghost-route-graveyard/1', attempts: [{id, when: 'YYYY-MM-DD HH:MM', sent, high (0..1), thumbT, ghost}]}`, newest first. `ghost` is the attempt's ghost file (as `ghostfile.js` writes it); `thumbT` is the moment the hips were highest, and the thumbnail is drawn from the ghost file at that moment (holds, hip path, ecto skeleton), so no video pixel is stored. At most 12 attempts and 1,000,000 characters (an attempt of the demo is about 54,000); the oldest go first. `lib/graveyard.js` reads, writes and trims it; `ui/graveyard.js` draws the thumbnails.
 - `ghost-route:hints` → `"done"` once the three first-run hints were dismissed or followed to Play; they never show again
 - a hold in the saved hold list may carry `tag`: one of `jug`, `crimp`, `sloper`, `pinch`, `foot` (an unknown tag is dropped on reading)
 

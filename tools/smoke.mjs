@@ -617,6 +617,50 @@ try {
   const mini = await chrome.evaluate(`(() => { const t = document.getElementById('trace'); const r = t.getBoundingClientRect(); return { inBar: t.parentElement.id === 'transport', h: Math.round(r.height), wide: document.documentElement.scrollWidth - innerWidth }; })()`);
   check(mini.inBar && mini.h === 48 && mini.wide <= 0, `phone: a 48 px trace sits in the pinned bar and the page does not scroll sideways (${JSON.stringify(mini)})`);
 
+  // P2-7: the attempt graveyard, kept in this browser with no video, then raced as the ghost
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1230, height: 700, deviceScaleFactor: 1, mobile: false });
+  await chrome.send('Page.navigate', { url: server.url });
+  await waitFor(() => chrome.evaluate(`!!document.getElementById('first-run-plate')`), 'the first-run plate (graveyard)');
+  await chrome.evaluate(`localStorage.clear()`);
+  await clickText('Watch the demo climb');
+  await waitFor(() => chrome.evaluate(`document.getElementById('play-btn').textContent === 'Pause' && !!window.ghostRoute.session.sound.route`), 'the race to start (graveyard)', 30000);
+  check(await chrome.evaluate(`document.getElementById('grave-btn').hidden && document.getElementById('past-btn').hidden`), 'P2-7: "Save to graveyard" waits until the climb is finished, and with nothing kept there is no list');
+  await chrome.evaluate(`(() => { const g = window.ghostRoute; const p = g.stage.race.yourPath; g.player.seek(g.player.mainStart + p[p.length - 1].t - 0.6); })()`);
+  await waitFor(() => chrome.evaluate(`!document.getElementById('grave-btn').hidden`), 'the graveyard offer at the end of the climb', 10000);
+  await clickText('Pause').catch(() => {});
+  const roomy = await chrome.evaluate(`(() => { const r = document.getElementById('right'); return { over: r.scrollHeight - r.clientHeight, wide: document.documentElement.scrollWidth - innerWidth }; })()`);
+  check(roomy.over <= 0 && roomy.wide <= 0, `at 1230 x 700 the offer fits beside the result title, nothing scrolls (${JSON.stringify(roomy)})`);
+  await clickText('Save to graveyard');
+  await pause(300);
+  const kept = await chrome.evaluate(`(() => { const t = localStorage.getItem('ghost-route:graveyard'); const d = JSON.parse(t); const a = d.attempts[0]; return { version: d.version, n: d.attempts.length, keys: Object.keys(a).sort().join(), size: t.length, mp4: t.includes('.mp4'), pixels: t.includes('data:'), sent: a.sent, high: a.high, pose: a.ghost.pose.length, hidden: document.getElementById('grave-btn').hidden, status: document.getElementById('status').textContent }; })()`);
+  check(kept.version === 'ghost-route-graveyard/1' && kept.n === 1 && kept.keys === 'ghost,high,id,sent,thumbT,when' && !kept.mp4 && !kept.pixels && kept.pose > 100 && kept.size < 200000 && kept.hidden, `"Save to graveyard" keeps the date, the result, the high point and the body path, with no video or file name (${JSON.stringify({ ...kept, status: undefined })})`);
+  check(kept.status === 'Saved to the graveyard on this device. Pick it from Past attempts to race it.', `the status line says where it went (${kept.status})`);
+  await chrome.send('Page.navigate', { url: `${server.url}?pose=off` });
+  await waitFor(() => chrome.evaluate(`!!document.getElementById('first-run-plate')`), 'the first-run plate (past attempts)');
+  const pastIdle = await chrome.evaluate(`(() => { const a = document.getElementById('past-btn'); const b = document.getElementById('past-phone-btn'); return { header: !a.hidden && a.disabled, phone: !b.hidden && b.disabled }; })()`);
+  check(pastIdle.header && pastIdle.phone, `with no clip open, "Past attempts" is shown but switched off, in the header and on the phone (${JSON.stringify(pastIdle)})`);
+  const pastInput = (await chrome.send('Runtime.evaluate', { expression: `document.querySelectorAll('input[type=file]')[0]` })).result.objectId;
+  await chrome.send('DOM.setFileInputFiles', { files: [path.join(root, 'samples', 'climb-now.mp4')], objectId: pastInput });
+  await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.scans.main`), 'your own video read (past attempts)', 60000);
+  await clickText('Past attempts');
+  await pause(400);
+  const pastList = await chrome.evaluate(`(() => { const rows = [...document.querySelectorAll('.past-row')]; const c = rows[0] && rows[0].querySelector('canvas'); let ecto = 0; if (c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i + 1] > d[i] + 40) ecto++; } return { open: !document.getElementById('past').hidden, rows: rows.length, label: rows[0] ? rows[0].getAttribute('aria-label') : '', ecto, focus: document.activeElement === rows[0] }; })()`);
+  check(pastList.open && pastList.rows === 1 && /^Race your attempt from \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d: (Sent|Fell), high point \d+%$/.test(pastList.label) && pastList.ecto > 20 && pastList.focus, `"Past attempts" lists the kept attempt with its date, result, high point and a thumbnail drawn from its body path (${JSON.stringify(pastList)})`);
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await pause(200);
+  check(await chrome.evaluate(`document.getElementById('past').hidden && document.activeElement.id === 'past-btn'`), 'Escape closes the list and puts focus back on its button');
+  await clickText('Past attempts');
+  await pause(300);
+  await chrome.evaluate(`document.querySelector('.past-row').click()`);
+  await waitFor(() => chrome.evaluate(`document.getElementById('status').textContent.startsWith('Racing your attempt')`), 'the past attempt to load', 30000);
+  check(/^Racing your attempt from \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d\. No video, skeleton only\.$/.test(await text('#status')) && (await chrome.evaluate(`window.ghostRoute.stage.fileGhost.track.frames.length > 100`)), `picking it races it as the ghost (${await text('#status')})`);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await pause(500);
+  const pastPhone = await chrome.evaluate(`(() => { const hdr = document.querySelector('.hdr-right').getBoundingClientRect(); const last = [...document.querySelectorAll('.chip-ghost > *')].filter((e) => getComputedStyle(e).display !== 'none').pop().getBoundingClientRect(); const b = document.getElementById('past-phone-btn'); return { phoneBtn: getComputedStyle(b).display !== 'none', clear: last.right <= hdr.left, wide: document.documentElement.scrollWidth - innerWidth }; })()`);
+  check(pastPhone.phoneBtn && pastPhone.clear && pastPhone.wide <= 0, `phone: the list opens from the card block, the header does not overlap and nothing scrolls sideways (${JSON.stringify(pastPhone)})`);
+  await chrome.evaluate(`localStorage.clear()`);
+
   // P2-4: the three hints, on your own video only, one line beside the control each points at
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await chrome.evaluate(`localStorage.clear()`);

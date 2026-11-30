@@ -1657,3 +1657,97 @@ button.tag-close:hover {
     animation: none;
   }
 }
+
+/* ---------- past attempts (the graveyard): a list under the ghost chip ---------- */
+
+#past {
+  width: min(320px, 100%);
+}
+
+.past-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+}
+
+.past-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  height: auto;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-chip);
+  text-align: left;
+}
+
+.past-row:hover,
+.past-row:focus-visible {
+  background: var(--night-2);
+}
+
+.past-thumb {
+  flex: none;
+  width: 40px;
+  height: 72px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+}
+
+.past-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.past-when {
+  font-family: "Barlow", system-ui, sans-serif;
+  font-weight: 500;
+  font-size: var(--t-16);
+  color: var(--chalk);
+}
+
+.past-result {
+  font-family: "Barlow", system-ui, sans-serif;
+  font-weight: 400;
+  font-size: var(--t-14);
+  color: var(--chalk-2);
+}
+
+@media (min-width: 700px) {
+  button.phone-only {
+    display: none;
+  }
+}
+
+@media (max-width: 699px) {
+  /* "button:has(> .icon)" would show them again: the phone header has room for the two load buttons only */
+  button.tool-rare {
+    display: none;
+  }
+
+  #past {
+    position: fixed;
+    top: 52px;
+  }
+}
+
+/* the offer beside the result title takes no more height than the title */
+#grave-btn {
+  margin-block: -4px;
+}
+
+@media (max-width: 699px) {
+  /* with the file name hidden the You chip only says "You": the ghost chip and its load button get the room */
+  .chip-you {
+    display: none;
+  }
+
+  .chip-ghost .tool {
+    flex: none;
+  }
+}

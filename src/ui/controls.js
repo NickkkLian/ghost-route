@@ -93,6 +93,21 @@ export const TEXT = {
   ghostFileLoaded: (date) => `Racing a ghost file from ${date}. No video, skeleton only.`,
   ghostFileSaved: (name) => `Saved ${name}. It holds the body path only, no video.`,
   ghostFileNeedsBody: 'Switch on Body trace first.',
+  // attempt graveyard
+  saveGrave: 'Save to graveyard',
+  pastAttempts: 'Past attempts',
+  pastLabel: (when, result) => `Race your attempt from ${when}: ${result}`,
+  pastWhen: (when) => {
+    const [d, t] = when.split(' ');
+    const [y, m, day] = d.split('-').map(Number);
+    const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+    return `${day} ${month} ${y}, ${t}`;
+  },
+  pastResult: (sent, high) => `${sent ? 'Sent' : 'Fell'}, high point ${Math.round(high * 100)}%`,
+  graveSaved: 'Saved to the graveyard on this device. Pick it from Past attempts to race it.',
+  graveFull: 'There is no room left on this device for another attempt.',
+  graveBad: 'This attempt could not be read. Pick another one.',
+  pastLoaded: (when) => `Racing your attempt from ${when}. No video, skeleton only.`,
   // result and save
   resultTitle: 'Result',
   saveVideo: 'Save video',
@@ -169,6 +184,7 @@ const ICONS = {
   side: '<rect x="3.5" y="5.5" width="7.5" height="13" rx="1.5"/><rect x="13" y="5.5" width="7.5" height="13" rx="1.5"/>',
   settings: '<path d="M5 8h4M13 8h6M5 16h8M17 16h2"/><circle cx="11" cy="8" r="2"/><circle cx="15" cy="16" r="2"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  past: '<path d="M6 4.5h12M5 7.5h14"/><rect x="4" y="10.5" width="16" height="9" rx="2"/><path d="M10 15h4"/>',
   sound: '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
 };
 
@@ -240,6 +256,10 @@ export class Controls {
   }
 
   onKey(e) {
+    if (e.key === 'Escape' && !this.els.past.hidden) {
+      this.togglePast(false);
+      return;
+    }
     if (e.key === 'Escape' && !this.els.lineUp.hidden) {
       this.toggleLineUp(false);
       this.els.lineUpBtn.focus();
@@ -260,9 +280,14 @@ export class Controls {
     this.els.loadGhostBtn = iconButton('upload', TEXT.loadEarlier, { class: 'tool', onClick: () => this.emit('pickGhost') });
     this.els.loadGhostFileBtn = iconButton('ghostFile', TEXT.loadGhostFile, { class: 'tool tool-rare', title: `${TEXT.loadGhostFile}: ${TEXT.ghostFileHint}`, onClick: () => this.pickFile('ghostFile') });
     this.els.lineUpBtn = iconButton('lineUp', TEXT.lineUp, { class: 'tool', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onClick: () => this.toggleLineUp() });
-    const ghost = h('div', { class: 'chip chip-ghost' }, h('span', { class: 'dot dot-ghost' }), h('span', { class: 'chip-label', text: TEXT.ghostChip }), this.els.ghostName, this.els.loadGhostBtn, this.els.loadGhostFileBtn, this.els.lineUpBtn);
+    this.els.pastBtn = iconButton('past', TEXT.pastAttempts, { class: 'tool tool-rare', id: 'past-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', hidden: true, onClick: () => this.togglePast() });
+    const ghost = h('div', { class: 'chip chip-ghost' }, h('span', { class: 'dot dot-ghost' }), h('span', { class: 'chip-label', text: TEXT.ghostChip }), this.els.ghostName, this.els.loadGhostBtn, this.els.pastBtn, this.els.loadGhostFileBtn, this.els.lineUpBtn);
     this.buildLineUp();
-    const chips = h('div', { class: 'chips' }, you, ghost, this.els.lineUp);
+    this.els.pastList = h('ol', { class: 'past-list' });
+    this.els.past = h('div', { class: 'popover', id: 'past', role: 'dialog', 'aria-label': TEXT.pastAttempts, hidden: true },
+      this.els.pastList,
+      h('button', { class: 'primary small', type: 'button', text: TEXT.closeLineUp, onClick: () => this.togglePast(false) }));
+    const chips = h('div', { class: 'chips' }, you, ghost, this.els.lineUp, this.els.past);
 
     this.els.lights = switchButton('lights', TEXT.lightsOut, { id: 'lights-btn', title: TEXT.lightsHint, onClick: () => this.emit('lights') });
     this.els.sound = switchButton('sound', TEXT.soundOff, { id: 'sound-btn', onClick: () => this.emit('sound') });
@@ -283,6 +308,48 @@ export class Controls {
     this.els.lineUp = h('div', { class: 'popover', id: 'lineup', role: 'dialog', 'aria-label': TEXT.lineUp, hidden: true },
       row('main'), row('ghost'),
       h('button', { class: 'primary small', type: 'button', text: TEXT.closeLineUp, onClick: () => this.toggleLineUp(false) }));
+  }
+
+  /** Open or close the list of past attempts. @param {boolean} [force] */
+  togglePast(force) {
+    const open = force ?? this.els.past.hidden;
+    if (open) this.toggleLineUp(false);
+    this.els.past.hidden = !open;
+    this.els.pastBtn.setAttribute('aria-expanded', String(open));
+    if (open) this.els.past.querySelector('button').focus();
+    else if (this.els.past.contains(document.activeElement)) (this.els.pastBtn.offsetParent ? this.els.pastBtn : this.els.pastPhone).focus();
+  }
+
+  /**
+   * The past attempts, newest first; an empty list hides the button.
+   * @param {Array<{id: number, when: string, sent: boolean, high: number}>} attempts
+   * @param {(canvas: HTMLCanvasElement, id: number) => void} drawThumb - draws an attempt's thumbnail
+   */
+  setPast(attempts, drawThumb) {
+    const e = this.els;
+    this.pastCount = attempts.length;
+    e.pastList.replaceChildren(...attempts.map((a) => {
+      const thumb = h('canvas', { class: 'past-thumb', width: 80, height: 144, 'aria-hidden': 'true' });
+      drawThumb(thumb, a.id);
+      const when = TEXT.pastWhen(a.when);
+      const result = TEXT.pastResult(a.sent, a.high);
+      const row = h('button', { class: 'past-row', type: 'button', 'data-attempt': a.id, 'aria-label': TEXT.pastLabel(when, result), onClick: () => { this.togglePast(false); this.emit('pickPast', a.id); } },
+        thumb, h('span', { class: 'past-words' }, h('span', { class: 'past-when', text: when }), h('span', { class: 'past-result', text: result })));
+      return h('li', {}, row);
+    }));
+    this.refreshPastBtn();
+    if (attempts.length === 0) this.togglePast(false);
+  }
+
+  /** Show "Past attempts" (header and phone) only when attempts are kept and no ghost is loaded. */
+  refreshPastBtn() {
+    this.els.pastBtn.hidden = !this.pastCount || Boolean(this.hasGhostName);
+    if (this.els.pastPhone) this.els.pastPhone.hidden = this.els.pastBtn.hidden;
+  }
+
+  /** Offer "Save to graveyard" (once a climb is finished), or take the offer away. @param {boolean} show */
+  setGraveOffer(show) {
+    this.els.saveGrave.hidden = !show;
   }
 
   toggleLineUp(force) {
@@ -322,7 +389,9 @@ export class Controls {
       return h('div', { class: 'stat' }, this.els[key], h('span', { class: 'stat-label', text: label }));
     };
     this.els.stats = h('div', { class: 'stats', hidden: true }, stat('statTime', TEXT.statTime), stat('statMoves', TEXT.statMoves), stat('statHigh', TEXT.statHigh));
-    const result = h('section', { class: 'block result-block' }, h('h2', { text: TEXT.resultTitle }), h('div', { class: 'result-row' }, this.els.resultTime, this.els.resultChip), this.els.stats);
+    // the finished climb's own result can be kept, so the offer sits beside its title
+    this.els.saveGrave = h('button', { class: 'secondary small', type: 'button', id: 'grave-btn', hidden: true, onClick: () => this.emit('saveGrave') }, icon('past'), h('span', { text: TEXT.saveGrave }));
+    const result = h('section', { class: 'block result-block' }, h('div', { class: 'block-head' }, h('h2', { text: TEXT.resultTitle }), this.els.saveGrave), h('div', { class: 'result-row' }, this.els.resultTime, this.els.resultChip), this.els.stats);
 
     // moves: what the main job needs at rest is the list; the rest is on hover or click
     this.els.movesSub = h('span', { class: 'quiet', text: '' });
@@ -351,6 +420,8 @@ export class Controls {
       return b;
     };
     this.els.swap = h('button', { class: 'secondary', type: 'button', title: TEXT.swapHint, onClick: () => this.emit('swap') }, icon('swap'), h('span', { text: TEXT.swap }));
+    // on a phone the header has no room for it: the same list opens from the card block
+    this.els.pastPhone = h('button', { class: 'secondary phone-only', type: 'button', id: 'past-phone-btn', hidden: true, 'aria-haspopup': 'dialog', onClick: () => this.togglePast() }, icon('past'), h('span', { text: TEXT.pastAttempts }));
     this.els.exportGhost = h('button', { class: 'secondary', type: 'button', id: 'export-ghost-btn', title: TEXT.ghostFileHint, onClick: () => this.emit('exportGhost') }, icon('ghostFile'), h('span', { text: TEXT.exportGhost }));
     this.els.ghostBlock = h('details', { class: 'block settings', id: 'ghost-settings' }, h('summary', { text: TEXT.ghostSettings }),
       slider('nudgeX', TEXT.nudgeX, -0.15, 0.15, 0.005, 0, 'nudgeX'),
@@ -370,7 +441,7 @@ export class Controls {
     this.els.saveCard = h('button', { class: 'secondary', type: 'button', id: 'save-card-btn', disabled: true, hidden: true, onClick: () => this.emit('saveCard') }, icon('card'), h('span', { text: TEXT.saveCard }));
     this.els.backBtn = h('button', { class: 'secondary', type: 'button', id: 'back-btn', text: TEXT.backToClimb, hidden: true, onClick: () => this.emit('closeCard') });
     this.els.saveNote = h('p', { class: 'note', hidden: true });
-    const buttons = h('div', { class: 'card-buttons' }, this.els.save, this.els.cancel, this.els.saveCard, this.els.exportGhost, this.els.backBtn, this.els.saveNote);
+    const buttons = h('div', { class: 'card-buttons' }, this.els.save, this.els.cancel, this.els.saveCard, this.els.pastPhone, this.els.exportGhost, this.els.backBtn, this.els.saveNote);
     const save = h('section', { class: 'block card-block' }, h('h2', { text: TEXT.cardTitle }), h('div', { class: 'card-row' }, this.els.cardPreview, buttons));
     this.els.result = result;
     this.els.cardBlock = save;
@@ -513,6 +584,8 @@ export class Controls {
     this.els.sound.disabled = !ready;
     this.els.loadGhostBtn.disabled = !ready;
     this.els.loadGhostFileBtn.disabled = !ready;
+    this.els.pastBtn.disabled = !ready;
+    this.els.pastPhone.disabled = !ready;
     this.els.ghostBlock.querySelectorAll('button, input').forEach((el) => { el.disabled = !ready; });
     this.els.body.disabled = !ready;
     this.els.movesBtn.disabled = !ready;
@@ -527,6 +600,9 @@ export class Controls {
     this.els.ghostName.hidden = !ghostName;
     this.els.loadGhostBtn.hidden = Boolean(ghostName);
     this.els.loadGhostFileBtn.hidden = Boolean(ghostName);
+    this.hasGhostName = Boolean(ghostName);
+    this.refreshPastBtn();
+    if (ghostName) this.togglePast(false);
     this.els.lineUpBtn.hidden = !ghostName;
     this.els.modeBtns[1].disabled = !ghostName;
     this.els.modeBtns[0].parentElement.hidden = !ghostName;

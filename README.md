@@ -25,7 +25,7 @@ All paths in the page are relative, so the folder also works from a sub-folder.
 1. Press **Watch the demo climb**. The lights go out, the holds draw on, and the race starts by itself.
 2. Or press **Load your own video** and pick an .mp4 saved from your phone. Tap a hold on the picture and every hold of the same colour lights up. Then **Load an earlier attempt** to bring in the ghost.
 3. **Save video** records the race once, at normal speed, and downloads a `.webm` file.
-4. **Body trace** reads the body of each climber on your device (the pose model is fetched once from a pinned CDN address; no model file is kept in this repository) and draws the two skeletons (yours solid orange, the ghost's dashed mint) and hip trails; with it off the two climbers show only as the path of their middle. The **Moves** list, the hold glow, the height trace beside the picture and the route card come from it. **Side by side** shows both clips at once. **Export ghost file** saves your body path as a small `.json` file (no video) that a friend can race with **Load ghost file**.
+4. **Body trace** reads the body of each climber on your device (the pose model is fetched once from a pinned CDN address; no model file is kept in this repository) and draws the two skeletons (yours solid orange, the ghost's dashed mint) and hip trails; with it off the two climbers show only as the path of their middle. The **Moves** list, the hold glow, the height trace beside the picture and the route card come from it. **Side by side** shows both clips at once. **Export ghost file** saves your body path as a small `.json` file (no video) that a friend can race with **Load ghost file**. Once your climb has played to its end, **Save to graveyard** keeps it in this browser (body path, date, result and high point, no video); **Past attempts** lists what is kept and races the one you pick as the ghost.
 5. **Sound** (off until you switch it on) is made in the browser, with no sound files: height is pitch, so each hand on a hold rings a note, the ghost answers an octave lower, and the lead changing, the ghost's fall, Lights out and the top each have their own sound. The saved video stays silent.
 
 Keys: `,` and `.` step one frame back and forward. On the height trace the arrow keys move 0.1 s and Shift + arrow 1 s. `Esc` closes the Line up panel and the route card.
@@ -42,7 +42,7 @@ The property tests use [fast-check](https://fast-check.dev/) with a fixed seed p
 
 `npm run smoke` needs Google Chrome installed at its usual place and a network connection (it loads the pose model once from its CDN to check that path), and takes about five minutes, because it records a whole race in real time and reads both clips with the pose model.
 
-`node tools/make-pose.mjs` rebuilds `samples/demo-pose.json` (the demo's saved body reading) and `node tools/make-wall.mjs` rebuilds `samples/demo-wall.json` (its saved wall reading, so the demo starts at once); `node tools/measure-moves.mjs` prints the moves found on each demo clip with the frame times to check by eye.
+`node tools/make-pose.mjs` rebuilds `samples/demo-pose.json` (the demo's saved body reading) and `node tools/make-wall.mjs` rebuilds `samples/demo-wall.json` (its saved wall reading, so the demo starts at once); `node tools/measure-moves.mjs` prints the moves found on each demo clip with the frame times to check by eye. `node tools/measure-angles.mjs` prints how steady the elbow and knee angles are on the demo clips (too noisy for the joint-angle strip, so it is not built).
 
 ## Manual check list
 
