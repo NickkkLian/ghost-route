@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyJoints, hipCentre, jointsAt, coverage, MIN_COVERAGE, hipPath, smoothPath, BODY_INDEX } from '../src/lib/posetrack.js';
+import { bodyJoints, hipCentre, jointsAt, coverage, MIN_COVERAGE, hipPath, smoothPath, centroidPath, BODY_INDEX } from '../src/lib/posetrack.js';
+import fc from 'fast-check';
 
 const joint = (x, y, v = 1) => [x, y, v];
 const pose = (hipL, hipR) => {
@@ -65,4 +66,94 @@ test('hipPath and smoothPath: the trail is smoothed with 0.35 new + 0.65 old', (
   const s = smoothPath(path);
   assert.equal(s[0].x, 0);
   assert.ok(Math.abs(s[1].x - 0.35) < 1e-9);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 150, seed: 7108 };
+const frac = fc.double({ min: 0, max: 1, noNaN: true });
+const jointArb = fc.tuple(frac, frac, frac).map(([x, y, v]) => [x, y, v]);
+const poseArb = fc.array(jointArb, { minLength: 12, maxLength: 12 });
+const trackArb = fc
+  .array(fc.record({ dt: fc.double({ min: 0.01, max: 1, noNaN: true }), p: poseArb }), { minLength: 1, maxLength: 20 })
+  .map((list) => {
+    let t = 0;
+    return list.map((f) => ({ t: (t += f.dt), p: f.p }));
+  });
+
+test('R-P1-1.2 property: bodyJoints keeps 12 joints rounded to four places and never reads a face point', () => {
+  const lmArb = fc.array(fc.record({ x: frac, y: frac, visibility: frac }), { minLength: 33, maxLength: 33 });
+  fc.assert(fc.property(lmArb, (lms) => {
+    const face = lms.map((l, i) => (i <= 10 ? { get x() { throw new Error('face read'); }, y: 0, visibility: 0 } : l));
+    const out = bodyJoints(face, (x, y) => [x, y]);
+    assert.equal(out.length, 12);
+    out.forEach((j, k) => {
+      const l = lms[BODY_INDEX[k]];
+      assert.ok(Math.abs(j[0] - l.x) <= 5e-5 && Math.abs(j[1] - l.y) <= 5e-5);
+      for (const v of j) assert.equal(Math.round(v * 10000) / 10000, v);
+    });
+  }), RUNS);
+});
+
+test('R-P1-1.5 property: at a frame time jointsAt gives that frame, and a joint is seen exactly when that frame saw it', () => {
+  fc.assert(fc.property(trackArb, fc.nat(), (track, pick) => {
+    const f = track[pick % track.length];
+    const p = jointsAt(track, f.t);
+    p.forEach((j, k) => {
+      assert.equal(j[0], f.p[k][0]);
+      assert.equal(j[1], f.p[k][1]);
+      assert.equal(j[2] >= 0.5, f.p[k][2] >= 0.5);
+    });
+  }), RUNS);
+});
+
+test('R-P1-1.5 property: a blended joint lies between the two frames around it', () => {
+  fc.assert(fc.property(trackArb, frac, (track, share) => {
+    fc.pre(track.length > 1);
+    const t = track[0].t + share * (track[track.length - 1].t - track[0].t);
+    const p = jointsAt(track, t);
+    let lo = 0;
+    while (lo < track.length - 2 && track[lo + 1].t <= t) lo++;
+    const a = track[lo].p;
+    const b = track[lo + 1].p;
+    p.forEach((j, k) => {
+      for (const c of [0, 1]) assert.ok(j[c] >= Math.min(a[k][c], b[k][c]) - 1e-12 && j[c] <= Math.max(a[k][c], b[k][c]) + 1e-12);
+    });
+  }), RUNS);
+});
+
+test('R-P1-1.6 property: the hip trail is one point per frame with a hip seen, and smoothing keeps it inside the path', () => {
+  fc.assert(fc.property(trackArb, (track) => {
+    const path = hipPath(track);
+    assert.equal(path.length, track.filter((f) => f.p[6][2] >= 0.5 || f.p[7][2] >= 0.5).length);
+    for (const pt of path) assert.equal(hipCentre(track.find((f) => f.t === pt.t).p).x, pt.x);
+    const smooth = smoothPath(path);
+    assert.equal(smooth.length, path.length);
+    if (path.length === 0) return;
+    const xs = path.map((q) => q.x);
+    const ys = path.map((q) => q.y);
+    smooth.forEach((q, i) => {
+      assert.equal(q.t, path[i].t);
+      assert.ok(q.x >= Math.min(...xs) - 1e-12 && q.x <= Math.max(...xs) + 1e-12);
+      assert.ok(q.y >= Math.min(...ys) - 1e-12 && q.y <= Math.max(...ys) + 1e-12);
+    });
+  }), RUNS);
+});
+
+test('R-P1-1.8 property: coverage is a share between 0 and 1', () => {
+  fc.assert(fc.property(fc.nat(10000), fc.nat(10000), (a, b) => {
+    const found = Math.min(a, b);
+    const tried = Math.max(a, b);
+    const c = coverage(found, tried);
+    assert.ok(c >= 0 && c <= 1);
+  }), RUNS);
+});
+
+test('R-P1-1.8 property: the silhouette path keeps every sample with a centre, in order, and drops the rest', () => {
+  const sArb = fc.array(fc.option(fc.record({ cx: frac, cy: frac }), { nil: null }), { maxLength: 40 });
+  fc.assert(fc.property(sArb, (list) => {
+    const samples = list.map((s, i) => ({ t: i * 0.125, cx: s ? s.cx : null, cy: s ? s.cy : null }));
+    const path = centroidPath(samples);
+    assert.deepEqual(path, samples.filter((s) => s.cx !== null).map((s) => ({ t: s.t, x: s.cx, y: s.cy })));
+  }), RUNS);
 });

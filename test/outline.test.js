@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { maskToOutline } from '../src/lib/outline.js';
+import fc from 'fast-check';
 
 /**
  * Helper: create a mask with a filled square
@@ -94,4 +95,36 @@ test('maskToOutline gives one point for a single pixel', () => {
   mask[12] = 1;
   const outline = maskToOutline(mask, 5, 5, { x0: 2, y0: 2, x1: 2, y1: 2 });
   assert.deepEqual(outline, [{ x: 2, y: 2 }]);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7114 };
+const maskArb = fc
+  .record({ width: fc.integer({ min: 1, max: 24 }), height: fc.integer({ min: 1, max: 24 }) })
+  .chain(({ width, height }) => fc.record({ width: fc.constant(width), height: fc.constant(height), mask: fc.array(fc.integer({ min: 0, max: 3 }).map((v) => (v === 0 ? 1 : 0)), { minLength: width * height, maxLength: width * height }) }));
+const bboxOf = (mask, width, height) => {
+  let x0 = width;
+  let y0 = height;
+  let x1 = -1;
+  let y1 = -1;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) {
+    const x = i % width;
+    const y = (i - x) / width;
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+};
+
+test('R-P0-2.1 property: every outline point is a pixel of the mask, and only an empty mask has no outline', () => {
+  fc.assert(fc.property(maskArb, ({ width, height, mask }) => {
+    const m = Uint8Array.from(mask);
+    const pts = maskToOutline(m, width, height, bboxOf(m, width, height));
+    const any = m.some((v) => v);
+    assert.equal(pts.length > 0, any);
+    for (const p of pts) {
+      assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.x < width && p.y >= 0 && p.y < height, JSON.stringify(p));
+      assert.equal(m[p.y * width + p.x], 1, `point (${p.x}, ${p.y}) is not on the mask`);
+    }
+  }), RUNS);
 });

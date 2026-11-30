@@ -91,6 +91,17 @@ export function findColourClusters(img, targetColour, opts) {
           }
         }
         
+        // A patch cut off at the size limit keeps the pixels already queued at its edge, so its
+        // box must take them in too
+        for (let k = head; k < tail; k++) {
+          const cx = list[k] % width;
+          const cy = (list[k] - cx) / width;
+          x0 = Math.min(x0, cx);
+          y0 = Math.min(y0, cy);
+          x1 = Math.max(x1, cx);
+          y1 = Math.max(y1, cy);
+        }
+        
         // Only keep clusters that meet minimum area
         if (tail >= minArea) {
           const clusterMask = new Uint8Array(width * height);

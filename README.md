@@ -32,9 +32,12 @@ Keys: `,` and `.` step one frame back and forward. On the height trace the arrow
 ## Tests
 
 ```sh
-npm test        # unit tests for the image and race maths (Node's built-in test runner)
+npm ci          # once: installs fast-check, the only dev dependency (the site itself needs no install)
+npm test        # unit and property tests for the image, race and move maths (Node's built-in test runner)
 npm run smoke   # opens the page in the installed Chrome, plays the demo, saves a video and checks the result
 ```
+
+The property tests use [fast-check](https://fast-check.dev/) with a fixed seed per file, so every run checks the same generated cases. Each is named after the requirement it checks, for example `R-P1-7.1 property: round trip keeps every pose sample, ...` or `R-P1-2.1 property: no move before the start marker and none after the climb ends`. When one fails, fast-check prints the seed and the smallest failing input; that input is kept as a `regression` test beside the property.
 
 `npm run smoke` needs Google Chrome installed at its usual place and a network connection (it loads the pose model once from its CDN to check that path), and takes about five minutes, because it records a whole race in real time and reads both clips with the pose model.
 
@@ -60,7 +63,7 @@ Before each release:
 
 ## Deploy to GitHub Pages
 
-The site is plain files served straight from the repository; there is no build step. The workflow `.github/workflows/tests.yml` runs `npm test` on every push.
+The site is plain files served straight from the repository; there is no build step. The workflow `.github/workflows/tests.yml` runs `npm ci` and `npm test` on every push.
 
 1. Make sure everything is committed and the tests pass (`npm test`, `npm run smoke`).
 2. Push the repository to GitHub.
@@ -78,7 +81,7 @@ Notes:
 Ghost Route is an entry for Kiroween 2026 (category: Frankenstein), made with Kiro. What is in the repository:
 
 - **Spec-driven development.** `.kiro/specs/ghost-route/` holds `requirements.md` (acceptance criteria in EARS form), `design.md` and `tasks.md` (55 tasks in three priority groups, each with its own check). Kiro's spec workflow in the Kiro CLI produced them from the product brief (`docs/BRIEF-v2.md`) and the design direction (`docs/DESIGN-DIRECTION.md`).
-- **Steering.** `.kiro/steering/` has five files: `product.md`, `tech.md`, `structure.md`, `style.md` and `testing.md`. They fix the stack, the folder rules, the look and the testing rules (tests first, property tests named by requirement ID, no weakened tests). The first four were rewritten for the v2 scope during the spec run.
+- **Steering.** `.kiro/steering/` has five files: `product.md`, `tech.md`, `structure.md`, `style.md` and `testing.md`. They fix the stack, the folder rules, the look and the testing rules (tests first, fast-check property tests named by requirement ID, no weakened tests). The first four were rewritten for the v2 scope during the spec run.
 - **Hooks.** `.kiro/hooks/test-on-save.json` runs the unit tests when a file in `src/lib/` or `test/` is saved.
 - **Custom agents.** `.kiro/agents/ghost-builder.json` builds one task at a time. It loads the steering files and the spec, and its hooks (in `tools/kiro-hook.mjs`) show the git status and the next open task at the start, run the unit tests after each write to `src/` or `test/`, and print the test totals when it stops (hook output is shown to the user; the agent runs `npm test` itself). It also starts the Chrome DevTools MCP server (`npx chrome-devtools-mcp`, headless) so it can open the page and read the console. `.kiro/agents/ghost-reviewer.json` is read-only: it may run only `git status --short`, `git diff` (without `--output`), `grep`, `npm test` and `node tools/smoke.mjs`, with no redirection, pipes or chaining, and it reads every new file that `git status` lists, and it reports `BLOCKING:` and `MINOR:` findings against the steering, the design rules and the task's requirement IDs. Run them with `kiro-cli chat --agent ghost-builder` (or `ghost-reviewer`); with `--no-interactive` add `--agent-engine v3`.
 - **Run logs.** `docs/kiro-log/` keeps the raw output of the Kiro CLI runs.
@@ -88,6 +91,7 @@ Ghost Route is an entry for Kiroween 2026 (category: Frankenstein), made with Ki
 
 - **MediaPipe Tasks Vision** 0.10.21 (Apache-2.0) and its pose model are fetched from a CDN when a body is read; nothing is stored in this repository.
 - **Fonts:** Barlow, Barlow Condensed and Spectral from Google Fonts (SIL Open Font License).
+- **fast-check** (MIT), a dev dependency for the property tests only; the page never loads it.
 - **Demo footage:** two clips filmed by the author, in `samples/`; no face is in the picture.
 
 ## Licence

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findHoldsAtTap, sampleColour, colourName } from '../src/lib/holdfind.js';
+import fc from 'fast-check';
 
 /** A grey wall with filled rectangles of a colour. */
 function wall(width, height, blocks, wallRgb = [120, 120, 120]) {
@@ -46,4 +47,40 @@ test('sampleColour averages the 3x3 block and colourName gives plain names', () 
   assert.equal(colourName('#e6c814'), 'yellow');
   assert.equal(colourName('#2040dc'), 'blue');
   assert.equal(colourName('#f0f0f0'), 'white');
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7112 };
+const rgbArb = fc.tuple(fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }));
+const NAMES = ['white', 'black', 'grey', 'yellow', 'orange', 'red', 'teal', 'green', 'purple', 'blue', 'mixed'];
+const hex = ([r, g, b]) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
+test('R-P0-2.1 property: the colour sampled from a plain patch is that colour, as #rrggbb', () => {
+  fc.assert(fc.property(rgbArb, fc.integer({ min: 0, max: 11 }), fc.integer({ min: 0, max: 11 }), (rgb, x, y) => {
+    const img = wall(12, 12, [], rgb);
+    const c = sampleColour(img, x, y);
+    assert.match(c, /^#[0-9a-f]{6}$/);
+    assert.equal(c, hex(rgb));
+  }), RUNS);
+});
+
+test('R-P0-2.1 property: every colour gets one of the plain colour names', () => {
+  fc.assert(fc.property(rgbArb, (rgb) => {
+    assert.ok(NAMES.includes(colourName(hex(rgb))), hex(rgb));
+  }), RUNS);
+});
+
+test('R-P0-2.1 property: a tap finds holds with ids counting up from the first id and outlines inside the frame, or says why not', () => {
+  const blockArb = fc.record({ x0: fc.integer({ min: 0, max: 30 }), y0: fc.integer({ min: 0, max: 30 }), w: fc.integer({ min: 1, max: 10 }), h: fc.integer({ min: 1, max: 10 }) });
+  fc.assert(fc.property(fc.array(blockArb, { maxLength: 5 }), fc.double({ min: 0, max: 0.999, noNaN: true }), fc.double({ min: 0, max: 0.999, noNaN: true }), fc.integer({ min: 0, max: 100 }), fc.integer({ min: 1, max: 50 }), (blocks, fx, fy, tolerance, firstId) => {
+    const img = wall(40, 40, blocks.map((b) => ({ x0: b.x0, y0: b.y0, x1: b.x0 + b.w, y1: b.y0 + b.h, rgb: yellow })));
+    const r = findHoldsAtTap(img, fx, fy, tolerance, firstId);
+    if (r.error) return assert.ok(r.error === 'tooSmall' || r.error === 'noOutline');
+    r.holds.forEach((h, i) => {
+      assert.equal(h.id, firstId + i);
+      assert.equal(h.colour, r.colour);
+      for (const p of h.outline) assert.ok(p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
+    });
+  }), RUNS);
 });

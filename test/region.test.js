@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { growRegion } from '../src/lib/region.js';
+import fc from 'fast-check';
 
 /**
  * Helper: create a solid-color image
@@ -91,4 +92,42 @@ test('growRegion finds noisy square', () => {
   const result = growRegion(img, 4, 4, { tolerance: 20, maxRadius: 50 });
   
   assert.strictEqual(result.area, 16, 'should find all 16 pixels despite noise');
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7113 };
+/** A small picture painted from three colours: the hold's, a near shade of it, and the wall's. */
+const PALETTE = [[230, 200, 20], [220, 190, 30], [120, 120, 120]];
+const pictureArb = fc
+  .record({ width: fc.integer({ min: 4, max: 30 }), height: fc.integer({ min: 4, max: 30 }) })
+  .chain(({ width, height }) => fc.record({ width: fc.constant(width), height: fc.constant(height), px: fc.array(fc.integer({ min: 0, max: 2 }), { minLength: width * height, maxLength: width * height }) }))
+  .map(({ width, height, px }) => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    px.forEach((c, i) => data.set([...PALETTE[c], 255], i * 4));
+    return { data, width, height };
+  });
+
+test('R-P0-2.2 property: the region never reaches past the largest hold size from the tap, and its box and area match its mask', () => {
+  fc.assert(fc.property(pictureArb, fc.nat(), fc.nat(), fc.integer({ min: 0, max: 80 }), fc.integer({ min: 1, max: 12 }), (img, a, b, tolerance, maxRadius) => {
+    const sx = a % img.width;
+    const sy = b % img.height;
+    const r = growRegion(img, sx, sy, { tolerance, maxRadius });
+    let area = 0;
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+      if (!r.mask[y * img.width + x]) continue;
+      area++;
+      // closing and opening the mask may round a corner by one pixel, never more
+      assert.ok(Math.hypot(x - sx, y - sy) <= maxRadius + 1.5, `pixel (${x}, ${y}) is ${Math.hypot(x - sx, y - sy)} from the tap`);
+      assert.ok(x >= r.bbox.x0 && x <= r.bbox.x1 && y >= r.bbox.y0 && y <= r.bbox.y1);
+    }
+    assert.equal(r.area, area);
+  }), RUNS);
+});
+
+test('R-P0-2.5 property: a tap outside the picture finds nothing', () => {
+  fc.assert(fc.property(pictureArb, fc.integer({ min: -50, max: 80 }), fc.integer({ min: -50, max: 80 }), (img, x, y) => {
+    fc.pre(x < 0 || y < 0 || x >= img.width || y >= img.height);
+    assert.equal(growRegion(img, x, y, { tolerance: 30, maxRadius: 10 }).area, 0);
+  }), RUNS);
 });

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ghostTimeAt } from '../src/lib/timemap.js';
+import fc from 'fast-check';
 
 test('ghostTimeAt: at start, ghost is at its start marker', () => {
   const result = ghostTimeAt({
@@ -133,4 +134,63 @@ test('ghostTimeAt: negative elapsed time clamps ghost to start', () => {
   });
   assert.equal(result.time, 0.8);
   assert.ok(result.time >= 0);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 200, seed: 7102 };
+const caseArb = fc
+  .record({
+    mainStart: fc.double({ min: 0, max: 30, noNaN: true }),
+    ghostDuration: fc.double({ min: 0.5, max: 60, noNaN: true }),
+    ghostStartShare: fc.double({ min: 0, max: 1, noNaN: true }),
+    speedRatio: fc.double({ min: 0.25, max: 4, noNaN: true }),
+    mainTime: fc.double({ min: 0, max: 90, noNaN: true }),
+    holdLast: fc.boolean(),
+    showBeforeStart: fc.boolean(),
+  })
+  .map(({ ghostStartShare, ...p }) => ({ ...p, ghostStart: ghostStartShare * p.ghostDuration }));
+
+test('R-P0-4.5 property: during the race the ghost is at ghostStart + (mainTime - mainStart) * speedRatio', () => {
+  fc.assert(fc.property(caseArb, (p) => {
+    const want = p.ghostStart + (p.mainTime - p.mainStart) * p.speedRatio;
+    fc.pre(p.mainTime >= p.mainStart && want < p.ghostDuration);
+    const r = ghostTimeAt(p);
+    assert.equal(r.time, want);
+    assert.equal(r.visible, true);
+  }), RUNS);
+});
+
+test('R-P0-4.5 property: the ghost time stays inside the ghost clip', () => {
+  fc.assert(fc.property(caseArb, (p) => {
+    const r = ghostTimeAt(p);
+    assert.ok(r.time >= 0 && r.time <= p.ghostDuration, `time ${r.time} outside 0..${p.ghostDuration}`);
+  }), RUNS);
+});
+
+test('R-P0-4.5 property: once the race starts, later main time never moves the ghost back', () => {
+  fc.assert(fc.property(caseArb, fc.double({ min: 0, max: 30, noNaN: true }), (p, later) => {
+    fc.pre(p.mainTime >= p.mainStart);
+    const a = ghostTimeAt(p).time;
+    const b = ghostTimeAt({ ...p, mainTime: p.mainTime + later }).time;
+    assert.ok(b >= a, `${b} < ${a}`);
+  }), RUNS);
+});
+
+test('R-P0-4.6 property: before your start marker the ghost waits at its own start, shown only when asked', () => {
+  fc.assert(fc.property(caseArb, (p) => {
+    fc.pre(p.mainTime < p.mainStart);
+    const r = ghostTimeAt(p);
+    assert.equal(r.time, p.ghostStart);
+    assert.equal(r.visible, p.showBeforeStart);
+  }), RUNS);
+});
+
+test('R-P0-4.7 property: after the ghost clip ends it holds its last frame, kept only when asked', () => {
+  fc.assert(fc.property(caseArb, (p) => {
+    fc.pre(p.mainTime >= p.mainStart && p.ghostStart + (p.mainTime - p.mainStart) * p.speedRatio >= p.ghostDuration);
+    const r = ghostTimeAt(p);
+    assert.equal(r.time, p.ghostDuration);
+    assert.equal(r.visible, p.holdLast);
+  }), RUNS);
 });

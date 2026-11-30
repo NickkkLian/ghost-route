@@ -22,7 +22,11 @@ export function routeCrop(holds, climbed, opts) {
   for (const c of climbed) pts.push({ x: c.cx, y: c.cy - BODY_REACH }, { x: c.cx, y: c.cy + BODY_REACH }, { x: c.cx, y: c.cy });
   // the card's height as a share of the frame's height when its width is one frame width
   const shape = (opts.cardH / opts.cardW) / opts.aspect;
-  if (pts.length === 0) return { x: 0, y: 0, w: 1, h: Math.min(1, shape) };
+  if (pts.length === 0) {
+    // nothing to frame: the widest crop with the card's shape, centred across and from the top
+    const w = Math.min(1, 1 / shape);
+    return { x: (1 - w) / 2, y: 0, w, h: w * shape };
+  }
   const x0 = Math.min(...pts.map((p) => p.x));
   const x1 = Math.max(...pts.map((p) => p.x));
   const y0 = Math.min(...pts.map((p) => p.y));

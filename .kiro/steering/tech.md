@@ -10,7 +10,7 @@ inclusion: always
 - **MediaPipe Tasks Vision** from its official CDN (https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.x/wasm) for pose estimation. Apache-2.0 licensed, runs on-device. Licence noted in README.
 - **Google Fonts** via link tag: Barlow, Barlow Condensed, Spectral (SIL OFL 1.1). Self-host option considered for offline use.
 - Target browser: current desktop Chrome at 1280 to 1920 wide (demo recorded there). Stays usable on phone portrait. Safari and Firefox: works if cheap, not required.
-- Tests: Node's built-in test runner only (`node --test`). No npm packages. Only a `package.json` with `"type": "module"` and a `test` script.
+- Tests: Node's built-in test runner (`node --test`). The only npm package is `fast-check` as a dev dependency for property tests; `package.json` has `"type": "module"`, the scripts and that one dev dependency, and `package-lock.json` pins it. The site needs no install.
 
 ## Hard rules
 - All image maths lives in `src/lib/` as pure functions with no DOM access (take plain arrays like `Uint8ClampedArray`, width, height; return plain data). Testable in Node.

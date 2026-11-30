@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBeta, gapWords, swingSentence, holdTimeRows } from '../src/lib/beta.js';
+import fc from 'fast-check';
 
 const square = (id, x, y) => ({ id, outline: [{ x, y }, { x: x + 0.05, y }, { x: x + 0.05, y: y + 0.03 }, { x, y: y + 0.03 }] });
 const holds = [square(1, 0.3, 0.6), square(2, 0.5, 0.5), square(3, 0.7, 0.4)];
@@ -103,4 +104,66 @@ test('holdTimeRows: the holds you stayed on in the order of their numbers, you b
   assert.deepEqual(holdTimeRows(beta, true), [{ number: 1, you: 5, ghost: 4.5 }, { number: 2, you: 2.5, ghost: 0 }]);
   assert.deepEqual(holdTimeRows(beta, false).map((r) => r.ghost), [null, null], 'no ghost, no ghost time');
   assert.deepEqual(holdTimeRows({ hesitation: { you: new Map(), ghost: new Map() }, reachOrder: new Map() }, true), []);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7109 };
+const visitsArb = fc.array(fc.tuple(fc.integer({ min: 1, max: 3 }), fc.integer({ min: 0, max: 18 }).map((s) => s)), { maxLength: 8 });
+const betaOptsArb = fc.record({ yourStart: fc.double({ min: 0, max: 6, noNaN: true }), ghostStart: fc.double({ min: 0, max: 6, noNaN: true }), fell: fc.boolean() });
+
+test('R-P0-2.6 property: holds are numbered 1 to n, the ones you reached first in the order you reached them', () => {
+  fc.assert(fc.property(visitsArb, visitsArb, betaOptsArb, (mine, theirs, o) => {
+    const b = computeBeta({ main: track(mine), ghost: track(theirs) }, holds, { aspect: 1, ...o });
+    assert.deepEqual([...b.reachOrder.values()].sort((x, y) => x - y), holds.map((_, i) => i + 1));
+    const firsts = [...new Set(b.yourMoves.map((m) => m.holdId))];
+    firsts.forEach((id, i) => assert.equal(b.reachOrder.get(id), i + 1));
+  }), RUNS);
+});
+
+test('R-P1-2.2 property: one row per move, in time order, none long before the start marker, each named by its hold number', () => {
+  fc.assert(fc.property(visitsArb, fc.option(visitsArb, { nil: null }), betaOptsArb, (mine, theirs, o) => {
+    const b = computeBeta({ main: track(mine), ghost: theirs && track(theirs) }, holds, { aspect: 1, ...o });
+    assert.equal(b.rows.length, b.yourMoves.length);
+    b.rows.forEach((r, i) => {
+      assert.equal(r.id, i + 1);
+      if (i > 0) assert.ok(r.yourTime >= b.rows[i - 1].yourTime);
+      assert.ok(r.time >= o.yourStart - 0.25 - 1e-9, `move at ${r.time} before the start ${o.yourStart}`);
+      assert.ok(r.words.includes(`hold ${b.reachOrder.get(r.holdId)}`), r.words);
+      if (theirs === null) assert.equal(r.state, 'solo');
+    });
+    for (const m of b.ghostMoves) assert.ok(m.time >= o.ghostStart - 0.25 - 1e-9);
+  }), RUNS);
+});
+
+test('R-P1-2.2 property: the gap words carry the sign and the colour of whoever was faster', () => {
+  fc.assert(fc.property(fc.double({ min: -60, max: 60, noNaN: true }), (gap) => {
+    fc.pre(Math.abs(gap) >= 0.15);
+    const w = gapWords({ state: 'gap', gap });
+    assert.equal(w.kind, gap > 0 ? 'you' : 'ghost');
+    assert.equal(w.text, `${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)} s`);
+  }), RUNS);
+});
+
+test('R-P1-2.9 property: the time-on-hold rows follow the hold numbers and list only holds you stayed on', () => {
+  fc.assert(fc.property(visitsArb, visitsArb, betaOptsArb, fc.boolean(), (mine, theirs, o, hasGhost) => {
+    const b = computeBeta({ main: track(mine), ghost: track(theirs) }, holds, { aspect: 1, ...o });
+    const rows = holdTimeRows(b, hasGhost);
+    rows.forEach((r, i) => {
+      assert.ok(r.you > 0);
+      if (i > 0) assert.ok(r.number > rows[i - 1].number);
+      if (!hasGhost) assert.equal(r.ghost, null);
+      else assert.ok(r.ghost >= 0);
+    });
+  }), RUNS);
+});
+
+test('R-P1-2.5 property: the swing sentence names who gained, the seconds in tenths and the move number, and stays quiet under 0.3 s', () => {
+  fc.assert(fc.property(fc.double({ min: -30, max: 30, noNaN: true }), fc.nat(40), (change, index) => {
+    const s = swingSentence({ index, change });
+    if (Math.abs(change) < 0.3) return assert.equal(s, '');
+    const who = change > 0 ? 'Your ghost lost' : 'You lost';
+    assert.equal(s, `${who} ${Math.abs(change).toFixed(1)} s on move ${index + 1}.`);
+  }), RUNS);
+  assert.equal(swingSentence(null), '');
 });

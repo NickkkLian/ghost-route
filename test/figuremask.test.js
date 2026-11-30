@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { figureMask } from '../src/lib/figuremask.js';
+import fc from 'fast-check';
 
 test('figureMask: identical frame and plate give zero mask', () => {
   const width = 4;
@@ -157,4 +158,34 @@ test('figureMask: handles edge case of 1x1 image', () => {
   assert.equal(mask.length, 1);
   // Single pixel has no neighbors, so it will be removed by morphology
   assert.equal(mask[0], 0);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7116 };
+/** A pair of small RGB pictures of the same size. */
+const pairArb = fc
+  .record({ width: fc.integer({ min: 1, max: 20 }), height: fc.integer({ min: 1, max: 20 }) })
+  .chain(({ width, height }) => {
+    const bytes = fc.uint8Array({ minLength: width * height * 3, maxLength: width * height * 3 });
+    return fc.record({ width: fc.constant(width), height: fc.constant(height), a: bytes, b: bytes });
+  })
+  .map(({ width, height, a, b }) => ({ frame: { data: Uint8ClampedArray.from(a), width, height }, plate: { data: Uint8ClampedArray.from(b), width, height } }));
+
+test('R-P0-4.1 property: the figure is only where the picture differs from the wall by more than 40 in a channel', () => {
+  fc.assert(fc.property(pairArb, ({ frame, plate }) => {
+    const m = figureMask(frame, plate);
+    assert.equal(m.length, frame.width * frame.height);
+    for (let i = 0; i < m.length; i++) {
+      const d = Math.max(...[0, 1, 2].map((c) => Math.abs(frame.data[i * 3 + c] - plate.data[i * 3 + c])));
+      if (d <= 40) assert.equal(m[i], 0, `pixel ${i} differs by ${d} but is in the figure`);
+    }
+  }), RUNS);
+});
+
+test('R-P0-4.1 property: swapping the picture and the wall gives the same figure, and a picture of the bare wall gives none', () => {
+  fc.assert(fc.property(pairArb, ({ frame, plate }) => {
+    assert.deepEqual(figureMask(frame, plate), figureMask(plate, frame));
+    assert.ok(figureMask(frame, frame).every((v) => v === 0));
+  }), RUNS);
 });

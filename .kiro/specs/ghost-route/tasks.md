@@ -485,6 +485,17 @@
 
 ---
 
+## Kiro use
+
+- [x] **K2. Property-based tests**
+  - Add `fast-check` as the one dev dependency (`package-lock.json` kept) and run `npm ci` before `npm test` in `.github/workflows/tests.yml`.
+  - Add fast-check properties, named by requirement ID, for the pure functions in `src/lib/`: ghost file round trip, ghost time mapping, height path and race gap, contact zones, move list order (no move before the start marker or after the climb ends), hesitation, holds, pose track, beta rows, route card crop and strobe, image maths.
+  - Keep every counterexample that finds a bug as a `regression` test beside its property, and fix the code. Two were found and fixed: a colour patch cut off at the size limit kept pixels outside its own box (`colour-cluster.js`), and with no route the card crop of a wide frame lost the card's shape (`cardframe.js`).
+  - _Requirements: R-P0-2.1, R-P0-2.2, R-P0-2.4, R-P0-2.5, R-P0-2.7, R-P0-4.1, R-P0-4.5, R-P0-4.6, R-P0-4.7, R-P0-5.1, R-P0-6.2, R-P0-6.3, R-P1-1.2, R-P1-1.5, R-P1-1.6, R-P1-1.8, R-P1-2.1, R-P1-2.2, R-P1-2.5, R-P1-2.8, R-P1-4.2, R-P1-4.5, R-P1-6.2, R-P1-7.1, R-P1-7.2, R-P1-7.4_
+    - Checked: `npm ci && npm test` in a clean copy and in the repository: 217 tests, 217 pass, about 0.4 s; once more with 2000 runs and three other seeds per property: all pass; `node tools/smoke.mjs`: SMOKE PASSED, 86 checks.
+
+---
+
 ## Summary
 
 **P0:** 26 tasks (foundation, Route Lens, Lights out, Ghost Race, race clock, export, accessibility)

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { addHold, removeHold, replaceHold, serialise, parse } from '../src/lib/holds.js';
+import fc from 'fast-check';
 
 test('addHold adds a hold to the list', () => {
   const list = [];
@@ -96,4 +97,57 @@ test('parse handles null and undefined', () => {
   
   const result2 = parse(undefined);
   assert.deepStrictEqual(result2, []);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 150, seed: 7107 };
+const frac = fc.double({ min: 0, max: 1, noNaN: true });
+const holdListArb = fc.uniqueArray(
+  fc.record({
+    id: fc.integer({ min: 1, max: 500 }),
+    colour: fc.constantFrom('yellow', 'red', 'blue'),
+    tolerance: fc.integer({ min: 0, max: 100 }),
+    seed: fc.record({ x: frac, y: frac }, { noNullPrototype: true }),
+    outline: fc.array(fc.record({ x: frac, y: frac }, { noNullPrototype: true }), { minLength: 3, maxLength: 8 }),
+  }, { noNullPrototype: true }),
+  { selector: (h) => h.id, maxLength: 12 },
+);
+
+test('R-P0-2.7 property: a saved hold list reads back exactly', () => {
+  fc.assert(fc.property(holdListArb, (list) => {
+    assert.deepStrictEqual(parse(serialise(list)), list);
+  }), RUNS);
+});
+
+test('R-P0-2.7 property: text that is not a hold list reads back as no holds, without throwing', () => {
+  fc.assert(fc.property(fc.oneof(fc.string(), fc.json()), (text) => {
+    const r = parse(text);
+    assert.ok(Array.isArray(r));
+    for (const h of r) assert.ok(typeof h.id === 'number' && typeof h.colour === 'string');
+  }), RUNS);
+});
+
+test('R-P0-2.4 property: removing a hold takes out that hold only and keeps the others in order', () => {
+  fc.assert(fc.property(holdListArb, fc.nat(), (list, pick) => {
+    fc.pre(list.length > 0);
+    const id = list[pick % list.length].id;
+    const out = removeHold(list, id);
+    assert.deepStrictEqual(out, list.filter((h) => h.id !== id));
+    assert.equal(out.length, list.length - 1);
+    assert.deepStrictEqual(removeHold(addHold(list, { id: 9999, colour: 'red' }), 9999), list);
+  }), RUNS);
+});
+
+test('R-P0-2.11 property: redoing a hold changes that hold only and keeps its id and place', () => {
+  fc.assert(fc.property(holdListArb, fc.nat(), fc.record({ x: frac, y: frac }), (list, pick, seed) => {
+    fc.pre(list.length > 0);
+    const i = pick % list.length;
+    const out = replaceHold(list, list[i].id, { seed });
+    assert.equal(out.length, list.length);
+    out.forEach((h, k) => {
+      if (k === i) assert.deepStrictEqual(h, { ...list[i], seed });
+      else assert.equal(h, list[k]);
+    });
+  }), RUNS);
 });

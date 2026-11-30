@@ -4,7 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeWallPlate } from '../src/lib/wallplate.js';
+import { computeWallPlate, rgbaToRgb } from '../src/lib/wallplate.js';
+import fc from 'fast-check';
 
 test('median of 3 frames with moving object removes object', () => {
   const width = 4;
@@ -142,4 +143,52 @@ test('rgbaToRgb drops the alpha channel and keeps the size', async () => {
   assert.deepEqual(Array.from(out.data), [1, 2, 3, 4, 5, 6]);
   assert.equal(out.width, 2);
   assert.equal(out.height, 1);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7117 };
+/** One to nine small RGBA frames of the same size. */
+const framesArb = fc
+  .record({ width: fc.integer({ min: 1, max: 8 }), height: fc.integer({ min: 1, max: 8 }), n: fc.integer({ min: 1, max: 9 }) })
+  .chain(({ width, height, n }) => fc.record({
+    width: fc.constant(width),
+    height: fc.constant(height),
+    frames: fc.array(fc.uint8Array({ minLength: width * height * 4, maxLength: width * height * 4 }), { minLength: n, maxLength: n }),
+  }))
+  .map(({ width, height, frames }) => frames.map((d) => ({ data: Uint8ClampedArray.from(d), width, height })));
+
+test('R-P0-5.1 property: each plate value lies between the darkest and brightest frame there, and the plate is opaque', () => {
+  fc.assert(fc.property(framesArb, fc.constantFrom(0.5, 0.25, 0.75, 0.9), (frames, q) => {
+    const plate = computeWallPlate(frames, q);
+    for (let i = 0; i < plate.data.length; i++) {
+      if (i % 4 === 3) { assert.equal(plate.data[i], 255); continue; }
+      const vs = frames.map((f) => f.data[i]);
+      assert.ok(plate.data[i] >= Math.min(...vs) && plate.data[i] <= Math.max(...vs), `value ${plate.data[i]} outside ${vs}`);
+    }
+  }), RUNS);
+});
+
+test('R-P0-5.1 property: the order of the frames does not change the plate', () => {
+  fc.assert(fc.property(framesArb.chain((f) => fc.tuple(fc.constant(f), fc.shuffledSubarray(f, { minLength: f.length, maxLength: f.length }))), fc.constantFrom(0.5, 0.75), ([frames, shuffled], q) => {
+    assert.deepEqual(computeWallPlate(shuffled, q).data, computeWallPlate(frames, q).data);
+  }), RUNS);
+});
+
+test('R-P0-5.1 property: a higher quantile never gives a darker plate', () => {
+  fc.assert(fc.property(framesArb, (frames) => {
+    const plates = [0.25, 0.5, 0.75, 1].map((q) => computeWallPlate(frames, q).data);
+    for (let k = 1; k < plates.length; k++) for (let i = 0; i < plates[k].length; i++) assert.ok(plates[k][i] >= plates[k - 1][i]);
+  }), RUNS);
+});
+
+test('R-P0-4.1 property: dropping the alpha channel keeps every colour value and the size', () => {
+  fc.assert(fc.property(framesArb, (frames) => {
+    const f = frames[0];
+    const rgb = rgbaToRgb(f);
+    assert.equal(rgb.width, f.width);
+    assert.equal(rgb.height, f.height);
+    assert.equal(rgb.data.length, f.width * f.height * 3);
+    for (let i = 0; i < f.width * f.height; i++) for (let c = 0; c < 3; c++) assert.equal(rgb.data[i * 3 + c], f.data[i * 4 + c]);
+  }), RUNS);
 });

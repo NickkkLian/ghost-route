@@ -3,5 +3,8 @@
   "scripts": {
     "test": "node --test",
     "smoke": "node tools/smoke.mjs"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
   }
 }

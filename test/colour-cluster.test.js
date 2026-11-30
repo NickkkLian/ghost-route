@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { findColourClusters } from '../src/lib/colour-cluster.js';
+import fc from 'fast-check';
 
 /**
  * Helper: create a solid-color image
@@ -115,4 +116,66 @@ test('findColourClusters returns at most 20 largest', () => {
   for (let i = 1; i < clusters.length; i++) {
     assert.ok(clusters[i - 1].area >= clusters[i].area, 'clusters should be sorted by area');
   }
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 100, seed: 7115 };
+const PALETTE = [[230, 200, 20], [225, 195, 25], [120, 120, 120], [30, 60, 200]];
+const pictureArb = fc
+  .record({ width: fc.integer({ min: 4, max: 40 }), height: fc.integer({ min: 4, max: 40 }) })
+  .chain(({ width, height }) => fc.record({ width: fc.constant(width), height: fc.constant(height), px: fc.array(fc.integer({ min: 0, max: 3 }), { minLength: width * height, maxLength: width * height }) }))
+  .map(({ width, height, px }) => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    px.forEach((c, i) => data.set([...PALETTE[c], 255], i * 4));
+    return { data, width, height };
+  });
+const clusterOptsArb = fc.record({ tolerance: fc.integer({ min: 0, max: 60 }), minArea: fc.integer({ min: 1, max: 30 }), maxRadius: fc.integer({ min: 1, max: 25 }) });
+const weighted = (data, i, [r, g, b]) => Math.sqrt(2 * (data[i] - r) ** 2 + 4 * (data[i + 1] - g) ** 2 + 3 * (data[i + 2] - b) ** 2) / 3;
+
+test('R-P0-2.1 property: at most 20 holds, largest first, each big enough, of the tapped colour, and inside its own box', () => {
+  fc.assert(fc.property(pictureArb, clusterOptsArb, (img, o) => {
+    const target = [230, 200, 20];
+    const found = findColourClusters(img, '#e6c814', o);
+    assert.ok(found.length <= 20);
+    found.forEach((c, k) => {
+      if (k > 0) assert.ok(c.area <= found[k - 1].area);
+      assert.ok(c.area >= o.minArea);
+      let n = 0;
+      for (let i = 0; i < c.mask.length; i++) {
+        if (!c.mask[i]) continue;
+        n++;
+        const x = i % img.width;
+        const y = (i - x) / img.width;
+        assert.ok(weighted(img.data, i * 4, target) <= o.tolerance);
+        assert.ok(x >= c.bbox.x0 && x <= c.bbox.x1 && y >= c.bbox.y0 && y <= c.bbox.y1, `pixel (${x}, ${y}) outside the box ${JSON.stringify(c.bbox)}`);
+      }
+      assert.equal(n, c.area);
+    });
+  }), RUNS);
+});
+
+test('R-P0-2.1 regression: a colour patch cut off at the size limit kept pixels outside its own box', () => {
+  // found by the property above: a 6 by 6 patch of the hold colour, size limit 1 pixel
+  const img = makeImage(6, 6, 230, 200, 20);
+  const [c] = findColourClusters(img, '#e6c814', { tolerance: 0, minArea: 1, maxRadius: 1 });
+  for (let i = 0; i < c.mask.length; i++) {
+    if (!c.mask[i]) continue;
+    const x = i % 6;
+    const y = (i - x) / 6;
+    assert.ok(x >= c.bbox.x0 && x <= c.bbox.x1 && y >= c.bbox.y0 && y <= c.bbox.y1, `pixel (${x}, ${y}) outside the box ${JSON.stringify(c.bbox)}`);
+  }
+});
+
+test('R-P0-2.1 property: two holds found never share a pixel', () => {
+  fc.assert(fc.property(pictureArb, clusterOptsArb, (img, o) => {
+    const found = findColourClusters(img, '#e6c814', o);
+    const owner = new Int32Array(img.width * img.height).fill(-1);
+    found.forEach((c, k) => {
+      for (let i = 0; i < c.mask.length; i++) if (c.mask[i]) {
+        assert.equal(owner[i], -1, `pixel ${i} is in holds ${owner[i]} and ${k}`);
+        owner[i] = k;
+      }
+    });
+  }), RUNS);
 });

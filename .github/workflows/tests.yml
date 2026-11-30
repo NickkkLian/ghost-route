@@ -1,4 +1,4 @@
-# Runs the unit tests on every push. The site itself is served by GitHub Pages straight from the main branch
+# Installs the dev dependency and runs the unit and property tests on every push. The site itself is served by GitHub Pages straight from the main branch
 # (Settings > Pages > Deploy from a branch: main, / (root)); .nojekyll keeps every file as it is.
 name: Tests
 
@@ -19,5 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Unit tests
+          cache: npm
+      - name: Install the test tools (fast-check, pinned in package-lock.json)
+        run: npm ci
+      - name: Unit and property tests
         run: npm test

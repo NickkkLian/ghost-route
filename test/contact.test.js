@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceToOutline, detectContact, limbContacts, holdTolerances, CONTACT_TOLERANCE, MIN_TOLERANCE } from '../src/lib/contact.js';
+import fc from 'fast-check';
 
 // a square hold from (0.4, 0.4) to (0.5, 0.45), as the app stores it: an outline of frame fractions
 const square = { id: 4, outline: [{ x: 0.4, y: 0.4 }, { x: 0.5, y: 0.4 }, { x: 0.5, y: 0.45 }, { x: 0.4, y: 0.45 }], bbox: { x0: 0.4, y0: 0.4, x1: 0.5, y1: 0.45 } };
@@ -87,4 +88,80 @@ test('detectContact: a joint that was on a hold stays on it a little further out
   assert.equal(detectContact(out, holds, ASPECT, undefined, undefined), null);
   assert.equal(detectContact(out, holds, ASPECT, undefined, 1).holdId, 1);
   assert.equal(detectContact(out, holds, ASPECT, undefined, 2), null);
+});
+
+// ---- property tests (fast-check, fixed seed so every run checks the same cases) ----
+
+const RUNS = { numRuns: 150, seed: 7105 };
+/** A hold shaped like a pebble: corners at even angles around a centre, at 70..100% of a radius. */
+const holdShapeArb = fc
+  .record({
+    cx: fc.double({ min: 0.05, max: 0.4, noNaN: true }),
+    cy: fc.double({ min: 0.05, max: 0.95, noNaN: true }),
+    r: fc.double({ min: 0.005, max: 0.05, noNaN: true }),
+    jitter: fc.array(fc.double({ min: 0.7, max: 1, noNaN: true }), { minLength: 3, maxLength: 10 }),
+  })
+  .map(({ cx, cy, r, jitter }) => ({
+    centre: { x: cx, y: cy },
+    outline: jitter.map((k, i) => {
+      const a = (2 * Math.PI * i) / jitter.length;
+      return { x: cx + Math.cos(a) * r * k, y: cy + Math.sin(a) * r * k };
+    }),
+  }));
+const holdsArb = fc.array(holdShapeArb, { minLength: 1, maxLength: 6 }).map((list) => list.map((h, i) => ({ id: i + 1, ...h })));
+const pointArb = fc.record({ x: fc.double({ min: 0, max: 0.5, noNaN: true }), y: fc.double({ min: 0, max: 1, noNaN: true }) });
+const aspectArb = fc.double({ min: 0.5, max: 2, noNaN: true });
+
+test('R-P1-2.1 property: the distance to a hold is never negative, 0 at its centre, and moving both together keeps it', () => {
+  fc.assert(fc.property(holdShapeArb, pointArb, aspectArb, fc.double({ min: -0.3, max: 0.3, noNaN: true }), fc.double({ min: -0.3, max: 0.3, noNaN: true }), (hold, pt, aspect, dx, dy) => {
+    const d = distanceToOutline(pt, hold.outline, aspect);
+    assert.ok(d >= 0);
+    assert.equal(distanceToOutline(hold.centre, hold.outline, aspect), 0);
+    const moved = distanceToOutline({ x: pt.x + dx, y: pt.y + dy }, hold.outline.map((p) => ({ x: p.x + dx, y: p.y + dy })), aspect);
+    assert.ok(Math.abs(moved - d) <= 1e-9, `${moved} vs ${d}`);
+  }), RUNS);
+});
+
+test('R-P1-2.1 property: every hold gets a tolerance between the least and the most', () => {
+  fc.assert(fc.property(holdsArb, aspectArb, (holds, aspect) => {
+    const tol = holdTolerances(holds, aspect);
+    for (const h of holds) {
+      const t = tol.get(h.id);
+      assert.ok(t >= MIN_TOLERANCE && t <= CONTACT_TOLERANCE, `hold ${h.id}: ${t}`);
+    }
+  }), RUNS);
+});
+
+test('R-P1-2.1 property: a contact is the nearest hold whose zone the joint is in, and none when it is in no zone', () => {
+  fc.assert(fc.property(holdsArb, pointArb, aspectArb, (holds, pt, aspect) => {
+    const tol = holdTolerances(holds, aspect);
+    const inZone = holds.map((h) => ({ id: h.id, d: distanceToOutline(pt, h.outline, aspect) })).filter((h) => h.d <= tol.get(h.id));
+    const c = detectContact(pt, holds, aspect);
+    if (inZone.length === 0) return assert.equal(c, null);
+    assert.ok(c !== null);
+    assert.equal(c.distance, Math.min(...inZone.map((h) => h.d)));
+    assert.ok(c.distance <= tol.get(c.holdId));
+  }), RUNS);
+});
+
+test('R-P1-2.1 property: adding a far-away hold does not change which hold a joint is on', () => {
+  fc.assert(fc.property(holdsArb, pointArb, aspectArb, holdShapeArb, (holds, pt, aspect, far) => {
+    const away = { id: 99, outline: far.outline.map((p) => ({ x: p.x + 1, y: p.y })) };
+    const before = detectContact(pt, holds, aspect);
+    const after = detectContact(pt, [...holds, away], aspect);
+    assert.deepEqual(after, before);
+  }), RUNS);
+});
+
+test('R-P1-2.1 property: a wrist or ankle that is not seen well enough never touches a hold', () => {
+  const jointArb = fc.tuple(fc.double({ min: 0, max: 0.5, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true }));
+  fc.assert(fc.property(holdsArb, fc.array(jointArb, { minLength: 12, maxLength: 12 }), aspectArb, (holds, p, aspect) => {
+    const joints = { lh: 4, rh: 5, lf: 10, rf: 11 };
+    const found = limbContacts(p, holds, aspect);
+    assert.equal(new Set(found.map((c) => c.limb)).size, found.length, 'a limb is on one hold at most');
+    for (const c of found) {
+      assert.ok(p[joints[c.limb]][2] >= 0.5, `${c.limb} has visibility ${p[joints[c.limb]][2]}`);
+      assert.ok(holds.some((h) => h.id === c.holdId));
+    }
+  }), RUNS);
 });
