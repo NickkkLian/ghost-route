@@ -112,9 +112,14 @@ canvas {
 
 button:focus-visible,
 input:focus-visible,
-.trace:focus-visible {
+#trace:focus-visible {
   outline: 2px solid var(--ember);
   outline-offset: 2px;
+}
+
+/* the trace sits flush inside the frame, which clips anything outside it: draw its ring inside */
+#trace:focus-visible {
+  outline-offset: -2px;
 }
 
 button.primary {
@@ -1440,6 +1445,14 @@ body:not(.has-clips) .frame {
 @media (min-width: 700px) {
   .transport {
     flex-wrap: nowrap;
+  }
+}
+
+/* 700 to 899 px: one row is too narrow for every group, so the switches take a second row */
+@media (min-width: 700px) and (max-width: 899px) {
+  .transport {
+    flex-wrap: wrap;
+    row-gap: var(--s-2);
   }
 }
 

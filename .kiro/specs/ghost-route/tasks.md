@@ -204,7 +204,7 @@
   - Manual check: enable reduced motion in OS, reload, animations disabled as listed.
   - _Requirements: R-P0-8.8_
 
-- [ ] **P0-26. P0 checkpoint and deploy**
+- [x] **P0-26. P0 checkpoint and deploy**
   - Run `npm test`, all pass.
   - Manual checks: load demo clips, tap 5 holds, play with ghost, Lights out, scrub, save video.
   - Check layout at 390 px, 1230 px, 1440 px (no horizontal scroll).
@@ -215,8 +215,8 @@
   - Confirm all paths in index.html are relative (works from sub-folder).
   - Commit: "P0 complete: Route Lens, Ghost Race, Lights out, race clock, save video"
   - Deploy to Netlify Drop or GitHub Pages, test live link.
-  - Status: everything above is done except the deploy and the live-link test. Not deployed on purpose; the GitHub Pages steps are in `README.md`.
   - _Requirements: R-P0-8.1, R-P0-8.2, R-P0-8.3, R-P0-8.11_
+    - Checked in K7 (numbers in `docs/kiro-log/checkpoint-round2.md`): `npm test` 319 of 319 pass; `node tools/smoke.mjs` SMOKE PASSED, 114 checks; 0 px sideways scroll at 390, 700, 1230, 1440 and 1920 px with the demo and its 6 holds (700 px fixed in this run, it scrolled 43 px); zoom 80/100/125% at 1230 px emulated by device pixel ratio and by CSS zoom, 0 px; lowest text contrast 6.10; demo from a sub-folder and on the live link: race starts, 0 console errors, 0 failed requests (the live site serves commit `8df6b19`).
 
 **→ P0 is now working and deployed. P1 tasks may start.**
 
@@ -377,6 +377,7 @@
   - Commit: "P1 complete: Body Trace, Beta Breakdown, height trace, route card, compare modes, ghost file"
   - Deploy, test live link.
   - _Requirements: (all P1)_
+    - Checked in K7 (numbers in `docs/kiro-log/checkpoint-round2.md`): `npm test` 319 of 319 pass; `node tools/smoke.mjs` SMOKE PASSED, 114 checks (skeletons, trails, moves, seek from a move, trace keys, route card PNG 1080 × 1920, side by side, ghost file round trip); layout and zoom as in P0-26, 0 px sideways; 0 console errors or warnings; live link races the demo with 3 moves. The trace's focus ring was the browser default (selector `.trace` never matched) and is fixed.
 
 **→ P1 is now complete. P2 tasks may start.**
 
@@ -491,6 +492,7 @@
   - Deploy, test live link.
   - Update README with final live link.
   - _Requirements: (all)_
+    - Not done: P2-6 and P2-9 are open owner decisions, so not every P2 check can run. Everything else that runs here passed in K7 (`npm test` 319 of 319, smoke 114 checks, layout at 5 widths, zoom, contrast, saved video 30.0 fps, see `docs/kiro-log/checkpoint-round2.md`); not checked here: sound by ear, VLC playback, Safari and Firefox.
 
 ---
 
