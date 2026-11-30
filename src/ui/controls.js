@@ -12,6 +12,8 @@ export const TEXT = {
   loadVideo: 'Load your own video',
   firstRunStatus: 'Nothing is uploaded. Your video stays on this device.',
   steps: ['Tap a hold on the picture', 'Load an earlier attempt', 'Press play'],
+  stepOf: (n) => `${n} of 3`,
+  hideHints: 'Hide the hints',
   // header
   staysOnDevice: 'Stays on this device',
   staysOnDeviceHint: 'Your videos are read by this page only. Nothing is uploaded.',
@@ -123,6 +125,13 @@ export const TEXT = {
   noFrame: 'The picture is not ready yet. Wait a moment and try again.',
   holdsRestored: (n) => `${n} ${n === 1 ? 'hold' : 'holds'} brought back from your last visit.`,
   holdRemoved: (n) => `Hold removed. ${n} ${n === 1 ? 'hold' : 'holds'} left.`,
+  // type tags on the route card
+  holdTagLabel: (n) => `Hold ${n}`,
+  holdTagGroup: (n) => `What kind of hold is hold ${n}`,
+  closeTags: 'Close',
+  tagWords: { jug: 'Jug', crimp: 'Crimp', sloper: 'Sloper', pinch: 'Pinch', foot: 'Foot' },
+  holdTagged: (n, word) => `Hold ${n} is a ${word.toLowerCase()} on the route card.`,
+  holdUntagged: (n) => `Hold ${n} has no tag now.`,
   holdsFound: (count, colour) => `${count} ${colour} ${count === 1 ? 'hold' : 'holds'} found. Tap a hold to remove it.`,
 };
 
@@ -206,6 +215,7 @@ export class Controls {
     this.buildHeader(roots.header);
     this.buildTransport(roots.transport);
     this.buildRight(roots.right);
+    if (roots.stageWrap) this.buildTagBar(roots.stageWrap);
     this.statusEl = roots.status;
     this.fileMain = h('input', { type: 'file', accept: 'video/*', hidden: true });
     this.fileGhost = h('input', { type: 'file', accept: 'video/*', hidden: true });
@@ -365,6 +375,30 @@ export class Controls {
     this.els.result = result;
     this.els.cardBlock = save;
     root.replaceChildren(result, this.els.moves, this.els.holdTimes, this.els.ghostBlock, save);
+  }
+
+  /** The type-tag bar: opens over the bottom of the picture when a hold is chosen. */
+  buildTagBar(root) {
+    this.els.tagLabel = h('span', { class: 'tag-hold' });
+    this.els.tagChips = Object.entries(TEXT.tagWords).map(([tag, word]) => h('button', { class: 'tag-chip', type: 'button', 'data-tag': tag, 'aria-pressed': 'false', text: word, onClick: () => this.emit('tag', this.tagNow === tag ? null : tag) }));
+    const close = iconButton('close', TEXT.closeTags, { class: 'tag-close', onClick: () => this.emit('closeTags') });
+    this.els.tagBar = h('div', { class: 'tag-bar', id: 'tag-bar', role: 'group', hidden: true }, this.els.tagLabel, h('div', { class: 'tag-chips' }, ...this.els.tagChips), close);
+    root.append(this.els.tagBar);
+  }
+
+  /**
+   * Show the type-tag bar for one hold, or hide it.
+   * @param {{number: number, tag: string | null} | null} hold
+   */
+  setTagBar(hold) {
+    const e = this.els;
+    if (!e.tagBar) return;
+    e.tagBar.hidden = !hold;
+    if (!hold) return;
+    this.tagNow = hold.tag;
+    e.tagLabel.textContent = TEXT.holdTagLabel(hold.number);
+    e.tagBar.setAttribute('aria-label', TEXT.holdTagGroup(hold.number));
+    e.tagChips.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tag === hold.tag)));
   }
 
   /**

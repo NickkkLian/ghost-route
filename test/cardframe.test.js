@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeCrop, pickStrobeTimes, MIN_CROP } from '../src/lib/cardframe.js';
+import { routeCrop, pickStrobeTimes, MIN_CROP, placeLabels } from '../src/lib/cardframe.js';
 import fc from 'fast-check';
 
 const box = (x0, y0, x1, y1) => ({ outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
@@ -84,5 +84,59 @@ test('R-P1-6.2 property: the strobe takes at most eight moments, in time order, 
       assert.ok(seen.some((s) => s.t === t), `${t} is not a sample with a body`);
       if (i > 0) assert.ok(t > times[i - 1]);
     });
+  }), RUNS);
+});
+
+// ---- where the hold labels go on the card (R-P2-3.1) ----
+
+const bounds = { x0: 0, y0: 0, x1: 1080, y1: 1080 };
+const item = (x0, y0, x1, y1, w = 40, h = 40) => ({ box: { x0, y0, x1, y1 }, w, h });
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test('placeLabels: a label sits just above the hold, at its left edge', () => {
+  const [p] = placeLabels([item(500, 500, 560, 540)], bounds);
+  assert.deepEqual(p, { x: 500, y: 452 });
+});
+
+test('placeLabels: a hold at the top edge gets its label beside it, inside the card', () => {
+  const [p] = placeLabels([item(100, 0, 160, 30)], bounds);
+  assert.ok(p.y >= 0 && p.x >= 0 && p.x + 40 <= 1080);
+  assert.ok(!(p.x < 160 && p.x + 40 > 100 && p.y < 30 && p.y + 40 > 0), 'it does not cover the hold');
+});
+
+test('placeLabels: two holds side by side do not get labels on top of each other', () => {
+  const placed = placeLabels([item(500, 500, 540, 530), item(520, 505, 560, 535)], bounds);
+  const r = placed.map((p) => ({ ...p, w: 40, h: 40 }));
+  assert.ok(!overlap(r[0], r[1]));
+});
+
+test('placeLabels: no holds give no labels; a label wider than the card is pinned to its left edge', () => {
+  assert.deepEqual(placeLabels([], bounds), []);
+  const [p] = placeLabels([item(10, 500, 50, 540, 2000, 40)], bounds);
+  assert.equal(p.x, 0);
+});
+
+const labelItemArb = fc.record({
+  x: fc.integer({ min: 0, max: 1000 }), y: fc.integer({ min: 0, max: 1000 }),
+  bw: fc.integer({ min: 4, max: 80 }), bh: fc.integer({ min: 4, max: 80 }),
+  w: fc.integer({ min: 30, max: 220 }), h: fc.integer({ min: 30, max: 44 }),
+}).map((r) => item(r.x, r.y, Math.min(1080, r.x + r.bw), Math.min(1080, r.y + r.bh), r.w, r.h));
+
+test('R-P2-3.1 property: every label lies inside the card, one per hold', () => {
+  fc.assert(fc.property(fc.array(labelItemArb, { maxLength: 14 }), (items) => {
+    const placed = placeLabels(items, bounds);
+    assert.equal(placed.length, items.length);
+    placed.forEach((p, i) => {
+      assert.ok(p.x >= 0 && p.y >= 0 && p.x + items[i].w <= 1080 && p.y + items[i].h <= 1080, JSON.stringify({ p, it: items[i] }));
+    });
+  }), RUNS);
+});
+
+test('R-P2-3.1 property: holds far apart never get overlapping labels', () => {
+  // holds on a 300 px grid with labels up to 220 x 44: there is always room beside each
+  fc.assert(fc.property(fc.uniqueArray(fc.tuple(fc.integer({ min: 0, max: 2 }), fc.integer({ min: 0, max: 2 })), { selector: (c) => c.join(), maxLength: 9 }), fc.integer({ min: 30, max: 220 }), (cells, w) => {
+    const items = cells.map(([cx, cy]) => item(120 + cx * 300, 120 + cy * 300, 180 + cx * 300, 170 + cy * 300, w, 40));
+    const r = placeLabels(items, bounds).map((p) => ({ ...p, w, h: 40 }));
+    for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) assert.ok(!overlap(r[i], r[j]), JSON.stringify([r[i], r[j]]));
   }), RUNS);
 });

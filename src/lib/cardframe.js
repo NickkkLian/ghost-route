@@ -74,3 +74,44 @@ export function pickStrobeTimes(samples, from, to, aspect) {
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
+
+/** Space between a hold and its label, in card pixels. */
+const LABEL_GAP = 8;
+
+/**
+ * Where each hold's label goes on the card: just above the hold at its left edge, or beside or under
+ * it when that spot is off the card, on another label or on another hold.
+ * @param {Array<{box: {x0: number, y0: number, x1: number, y1: number}, w: number, h: number}>} items - each hold's box and its label's size (card pixels)
+ * @param {{x0: number, y0: number, x1: number, y1: number}} bounds - the part of the card labels may use
+ * @returns {Array<{x: number, y: number}>} the top-left corner of each label, in the same order
+ */
+export function placeLabels(items, bounds) {
+  const g = LABEL_GAP;
+  const placed = [];
+  const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const holdRects = items.map((it) => ({ x: it.box.x0, y: it.box.y0, w: it.box.x1 - it.box.x0, h: it.box.y1 - it.box.y0 }));
+  const clamp = (r) => ({
+    x: Math.max(bounds.x0, Math.min(bounds.x1 - r.w, r.x)),
+    y: Math.max(bounds.y0, Math.min(bounds.y1 - r.h, r.y)),
+    w: r.w,
+    h: r.h,
+  });
+  return items.map(({ box, w, h }, i) => {
+    const spots = [
+      { x: box.x0, y: box.y0 - h - g }, // above, left edge
+      { x: box.x1 - w, y: box.y0 - h - g }, // above, right edge
+      { x: box.x0 - w - g, y: box.y0 }, // left
+      { x: box.x1 + g, y: box.y0 }, // right
+      { x: box.x0, y: box.y1 + g }, // under, left edge
+      { x: box.x1 - w, y: box.y1 + g }, // under, right edge
+    ].map((s) => clamp({ ...s, w, h }));
+    const freeOfLabels = spots.filter((s) => !placed.some((p) => hits(s, p)));
+    const best = freeOfLabels.find((s) => !holdRects.some((r) => hits(s, r)))
+      || freeOfLabels[0]
+      || spots[0];
+    // a label wider than the card starts at its left edge
+    const pos = { x: w > bounds.x1 - bounds.x0 ? bounds.x0 : best.x, y: best.y, w, h };
+    placed.push(pos);
+    return { x: pos.x, y: pos.y };
+  });
+}

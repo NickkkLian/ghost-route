@@ -406,7 +406,7 @@ Everything runs on the user's device in the browser. No video or data is uploade
 
 2.1. WHEN the page first opens THE SYSTEM SHALL show the first-run plate with the promise, "Watch the demo climb" and "Load your own video".
 
-2.2. AFTER the user loads their own video THE SYSTEM SHALL show step 1 highlighted in the right column: "Tap a hold on the picture", with a subtle pulse on the stage and the "Tap holds" button highlighted.
+2.2. AFTER the user loads their own video THE SYSTEM SHALL show step 1 highlighted in one line beside the "Tap holds" button ("1 of 3", "Tap a hold on the picture", "×"), with a subtle pulse on the stage and the "Tap holds" button highlighted. Each step sits beside the control it points at; the steps are not listed in the right column. The demo shows no hints.
 
 2.3. AFTER the first hold is added THE SYSTEM SHALL show step 2 highlighted: "Load an earlier attempt", with the ghost chip highlighted.
 

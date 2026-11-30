@@ -34,6 +34,26 @@ export function replaceHold(list, id, patch) {
   });
 }
 
+/** The type tags a hold can carry on the route card (R-P2-3.2). */
+export const HOLD_TAGS = ['jug', 'crimp', 'sloper', 'pinch', 'foot'];
+
+/**
+ * Give one hold a type tag, or take it off.
+ * @param {Array} list
+ * @param {number} id
+ * @param {string | null} tag - one of HOLD_TAGS, or null to take the tag off
+ * @returns {Array} a new list; the same list when the tag or the hold is unknown
+ */
+export function setHoldTag(list, id, tag) {
+  if (tag !== null && !HOLD_TAGS.includes(tag)) return list;
+  if (!list.some((h) => h.id === id)) return list;
+  return list.map((h) => {
+    if (h.id !== id) return h;
+    const { tag: _old, ...rest } = h;
+    return tag === null ? rest : { ...rest, tag };
+  });
+}
+
 /**
  * Serialise hold list to JSON string.
  * Coordinates are stored as fractions (0..1).
@@ -73,8 +93,13 @@ export function parse(text) {
         return [];
       }
     }
-    
-    return parsed;
+
+    // a tag this version does not know is dropped; the hold stays
+    return parsed.map((hold) => {
+      if (!('tag' in hold) || HOLD_TAGS.includes(hold.tag)) return hold;
+      const { tag: _bad, ...rest } = hold;
+      return rest;
+    });
   } catch (e) {
     return [];
   }

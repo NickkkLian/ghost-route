@@ -14,3 +14,32 @@ export function resultLine(r) {
   if (gap < -0.15) return `My ghost is still ${Math.abs(gap).toFixed(1)} s ahead`;
   return 'Level with my ghost';
 }
+
+const TAGS = ['jug', 'crimp', 'sloper', 'pinch', 'foot'];
+
+/**
+ * A type tag as it reads on screen and on the card.
+ * @param {string | null | undefined} tag
+ * @returns {string} "Crimp"; empty for an unknown tag
+ */
+export function tagWord(tag) {
+  return TAGS.includes(tag) ? `${tag.charAt(0).toUpperCase()}${tag.slice(1)}` : '';
+}
+
+/**
+ * The labels the route card draws beside the holds: the reach number of every hold you reached
+ * (when there is move data) and the type tag the user chose.
+ * @param {Array<{id: number, tag?: string}> | null} holds
+ * @param {{reachOrder: Map<number, number>, numbered: Set<number>} | null} numbering - from the beta breakdown
+ * @returns {Array<{id: number, number: number | null, tag: string | null}>} in hold order; holds with neither are left out
+ */
+export function holdLabels(holds, numbering) {
+  if (!Array.isArray(holds)) return [];
+  const out = [];
+  for (const h of holds) {
+    const number = numbering && numbering.numbered.has(h.id) && numbering.reachOrder.has(h.id) ? numbering.reachOrder.get(h.id) : null;
+    const tag = TAGS.includes(h.tag) ? h.tag : null;
+    if (number !== null || tag !== null) out.push({ id: h.id, number, tag });
+  }
+  return out;
+}

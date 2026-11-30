@@ -8,7 +8,7 @@ import { Stage } from './ui/stage.js';
 import { Controls, TEXT } from './ui/controls.js';
 import { Taps } from './ui/taps.js';
 import { scanClip } from './ui/figures.js';
-import { addHold, removeHold, serialise, parse } from './lib/holds.js';
+import { addHold, removeHold, serialise, parse, setHoldTag } from './lib/holds.js';
 import { heightPath, detectStart, heightAt } from './lib/race.js';
 import { formatClock } from './ui/hud.js';
 import { Recorder, canRecord } from './ui/recorder.js';
@@ -22,6 +22,9 @@ import { kindOf } from './lib/moves.js';
 import { timeAtHeight } from './lib/race.js';
 import { Sound } from './ui/sound.js';
 import { cuesBetween, touchList, holdHeights, topTouchTime } from './lib/soundcues.js';
+import { Hints } from './ui/hints.js';
+import { hintStep, hintsDone, HINTS_KEY, HINTS_DONE } from './lib/hints.js';
+import { holdLabels } from './lib/cardtext.js';
 
 const player = new Player();
 const stage = new Stage();
@@ -30,6 +33,7 @@ const taps = new Taps();
 const recorder = new Recorder();
 const trace = new Trace();
 const sound = new Sound();
+const hints = new Hints();
 
 const session = {
   mainFile: null,
@@ -48,6 +52,8 @@ const session = {
   selectedMove: null,
   card: { canvas: null, url: null, token: 0, open: false },
   sound: { look: null, route: null }, // the last look at the race, and what in it rings
+  hints: { own: false, played: false, done: false }, // the three first-run hints, on your own video only
+  tagHold: null, // the hold whose type-tag bar is open
 };
 const reading = { main: null, ghost: null };
 let nextTick = 0;
@@ -61,7 +67,10 @@ function init() {
     transport: document.getElementById('transport'),
     status: document.getElementById('status'),
     right: document.getElementById('right'),
+    stageWrap: document.getElementById('stage-wrap'),
   });
+  session.hints.done = readHintsDone();
+  hints.init({ stageWrap: document.getElementById('stage-wrap'), status: document.getElementById('status') }, () => finishHints());
   stage.init(document.getElementById('stage'), player);
   trace.init(document.getElementById('trace'));
   trace.on('seek', (sec) => {
@@ -69,7 +78,11 @@ function init() {
     player.seek(player.mainStart + sec);
   });
   placeTrace();
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && session.card.open) setCardOpen(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (session.card.open) setCardOpen(false);
+    else if (session.tagHold !== null) closeTagBar(true);
+  });
   wireStageHover();
   taps.init(document.getElementById('stage'), stage, () => session.holds);
   wireControls();
@@ -228,6 +241,9 @@ async function openClip(file, which, opts = {}) {
     resetBody(true);
     session.mainFile = file;
     session.scans.main = null;
+    session.hints.own = !opts.skipScan; // the demo opens with skipScan and never shows the hints
+    session.hints.played = false;
+    closeTagBar(true);
     stage.onMainLoaded();
     controls.setClipsReady(true);
     if (!opts.skipScan) loadHoldsFromStorage(file);
@@ -240,6 +256,7 @@ async function openClip(file, which, opts = {}) {
     controls.showMessage(TEXT.ghostLoaded);
   }
   refreshClipUi();
+  refreshHints();
   if (!opts.skipScan) {
     await scan(which, file);
     // clips the user loads are lined up by the first movement; they can adjust in Line up
@@ -346,6 +363,7 @@ function startPlaying() {
 
 function setTapMode(on) {
   session.tapMode = on;
+  if (on) closeTagBar(true);
   taps.setEnabled(on);
   stage.setShowHoldNumbers(on || Boolean(session.beta && session.beta.rows.length));
   controls.setSwitch('tap', on, on ? TEXT.tappingHolds : TEXT.tapHolds);
@@ -436,7 +454,86 @@ function wireControls() {
     refreshClipUi();
     rebuildRace();
     stage.setBody({ on: session.body.on, main: t.main, ghost: t.ghost });
+    refreshHints();
   });
+  controls.on('tag', (tag) => {
+    const id = session.tagHold;
+    if (id === null) return;
+    session.holds = setHoldTag(session.holds, id, tag);
+    stage.setHolds(session.holds);
+    saveHoldsToStorage(session.mainFile);
+    const n = holdNumber(id);
+    controls.setTagBar({ number: n, tag });
+    controls.showMessage(tag ? TEXT.holdTagged(n, TEXT.tagWords[tag]) : TEXT.holdUntagged(n));
+    session.pinned = true;
+    refreshCard();
+  });
+  controls.on('closeTags', () => closeTagBar(true));
+}
+
+/** The number a hold carries on the picture and the card: its reach order, or its place in the list. */
+function holdNumber(id) {
+  const order = session.beta && session.beta.reachOrder;
+  if (order && order.has(id)) return order.get(id);
+  return session.holds.findIndex((h) => h.id === id) + 1;
+}
+
+/** Open the type-tag bar for one hold. */
+function openTagBar(id) {
+  const hold = session.holds.find((h) => h.id === id);
+  if (!hold) return;
+  session.tagHold = id;
+  controls.setTagBar({ number: holdNumber(id), tag: hold.tag || null });
+}
+
+/** Close the type-tag bar; with letGo the hold is no longer chosen either. @param {boolean} letGo */
+function closeTagBar(letGo) {
+  const was = session.tagHold;
+  session.tagHold = null;
+  controls.setTagBar(null);
+  if (letGo && was !== null) {
+    stage.setSelectedHold(null);
+    controls.selectMove(null);
+    session.selectedMove = null;
+  }
+}
+
+/** What the hints need to know. */
+function hintState() {
+  return {
+    done: session.hints.done,
+    ownVideo: session.hints.own,
+    holds: session.holds.length,
+    ghost: player.hasGhost() || Boolean(stage.fileGhost),
+    played: session.hints.played,
+  };
+}
+
+/** Show the hint for the step the user is on (none on the demo, none once done). */
+function refreshHints() {
+  const step = hintStep(hintState());
+  const target = step === 1 ? controls.els.tap : step === 2 ? controls.els.loadGhostBtn : step === 3 ? controls.els.play : null;
+  hints.show(step, target);
+}
+
+/** The hints were dismissed or followed to the end: they never show again on this device. */
+function finishHints() {
+  session.hints.done = true;
+  session.hints.played = true;
+  hints.show(null, null);
+  try {
+    localStorage.setItem(HINTS_KEY, HINTS_DONE);
+  } catch {
+    // storage blocked: the hints stay away for this visit only
+  }
+}
+
+function readHintsDone() {
+  try {
+    return hintsDone(localStorage.getItem(HINTS_KEY));
+  } catch {
+    return false;
+  }
 }
 
 /** "Save video": record the race once and download it. */
@@ -471,6 +568,7 @@ async function saveVideo() {
 function wirePlayer() {
   player.on('play', () => {
     session.pinned = false;
+    if (hintStep(hintState()) !== null) finishHints();
     controls.setPlaying(true);
   });
   player.on('pause', () => {
@@ -494,6 +592,7 @@ function wireTaps() {
     saveHoldsToStorage(session.mainFile);
     rebuildBeta();
     controls.showMessage(TEXT.holdsFound(found.length, colour));
+    refreshHints();
     sound.playHoldFound(holdHeights(found, stage.race || session.ownClimb));
     if (found.some((hold) => hold.tooLarge)) setTimeout(() => controls.showMessage(TEXT.tooLarge, true), 2000);
   });
@@ -503,6 +602,7 @@ function wireTaps() {
     saveHoldsToStorage(session.mainFile);
     rebuildBeta();
     controls.showMessage(TEXT.holdRemoved(session.holds.length));
+    refreshHints();
   });
   taps.on('error', (key) => controls.showMessage(key === 'tooSmall' ? TEXT.tooSmall : key === 'noFrame' ? TEXT.noFrame : TEXT.noOutline, true));
 }
@@ -647,6 +747,7 @@ function rebuildBeta() {
   session.selectedMove = null;
   stage.setSelectedHold(null);
   controls.selectMove(null);
+  closeTagBar(false);
   rebuildTrace();
   updateStats();
   refreshCard();
@@ -782,6 +883,7 @@ async function drawCard() {
       sentence: facts.sentence,
       stats: facts.stats,
       logo: stage.logo,
+      labels: holdLabels(session.holds, session.beta),
     });
     if (token !== card.token) return;
     card.canvas = canvas;
@@ -809,6 +911,7 @@ function setCardOpen(open) {
   document.body.classList.toggle('card-open', open);
   controls.setCardOpen(open);
   if (open) {
+    closeTagBar(true);
     player.pause();
     controls.showMessage(TEXT.cardReady);
     session.pinned = true;
@@ -879,6 +982,7 @@ async function loadGhostFile(file) {
   applyLights();
   controls.showMessage(TEXT.ghostFileLoaded(data.made));
   session.pinned = true;
+  refreshHints();
 }
 
 /** 'YYYYMMDD-HHMM' for file names. */
@@ -896,6 +1000,7 @@ function selectMove(id) {
   if (player.playing) player.pause();
   player.seek(row.time);
   stage.setSelectedHold(row.holdId);
+  openTagBar(row.holdId);
   controls.selectMove(id);
   trace.setSelectedMove(id);
   session.pinned = true;
@@ -918,10 +1023,16 @@ function wireStageHover() {
     stage.setHoverHold(null);
     canvas.style.cursor = '';
   });
+  // a click on a hold chooses it (its time shows, and its type tag can be set); again, or beside it, lets go
   canvas.addEventListener('click', (e) => {
-    if (session.tapMode) return;
-    const id = holdUnder(e);
-    stage.setSelectedHold(id === null || id === stage.selectedHold ? null : id);
+    if (session.tapMode || session.holds.length === 0) return;
+    const id = stage.holdAt(stage.toFrame(e.clientX, e.clientY));
+    if (id === null || id === stage.selectedHold) {
+      closeTagBar(true);
+      return;
+    }
+    stage.setSelectedHold(id);
+    openTagBar(id);
   });
 }
 
@@ -950,6 +1061,7 @@ function uiLoop(now) {
   }
   if (now >= nextTick) {
     nextTick = now + 100;
+    hints.place();
     const duration = player.timelineEnd();
     controls.updateTime(Math.min(player.time, duration), duration);
     const state = stage.lastState;

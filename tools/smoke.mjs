@@ -133,6 +133,7 @@ try {
   await waitFor(() => chrome.evaluate(`document.getElementById('play-btn').textContent === 'Pause' && window.ghostRoute.session.body.on && !!window.ghostRoute.session.body.tracks.main`), 'the race to start', 10000, 40);
   const toRace = Date.now() - pressedAt;
   check(toRace < 2000, `the race is on screen within 2 s of pressing the demo (${toRace} ms), Body trace already on`);
+  check(await chrome.evaluate(`document.getElementById('hint').hidden && !document.querySelector('.hint-target')`), 'P2-4: the demo shows no hint');
   check(await chrome.evaluate(`document.querySelector('.stats').hidden && document.getElementById('save-card-btn').hidden`), 'the result numbers and the route card wait until the race has been run');
   await new Promise((r) => setTimeout(r, 6000));
   const chalk = await countPixels('r > 215 && g > 215 && b > 205');
@@ -364,6 +365,17 @@ try {
   check(Math.abs(sought - rowTime) < 0.1, `clicking move 2 seeks to it (${rowTime.toFixed(2)} s -> ${sought.toFixed(2)} s)`);
   check(await chrome.evaluate(`window.ghostRoute.stage.selectedHold === window.ghostRoute.session.beta.rows[1].holdId && document.querySelectorAll('.move-row.selected').length === 1`), 'the move\'s hold is selected and its row highlighted');
 
+  // P2-5: the chosen hold's type tag, for the route card
+  const tagBar = await chrome.evaluate(`(() => { const b = document.getElementById('tag-bar'); return { open: !b.hidden, label: b.querySelector('.tag-hold').textContent, chips: [...b.querySelectorAll('.tag-chip')].map((c) => c.textContent).join(' '), want: 'Hold ' + window.ghostRoute.session.beta.rows[1].holdNumber }; })()`);
+  check(tagBar.open && tagBar.label === tagBar.want && tagBar.chips === 'Jug Crimp Sloper Pinch Foot', `choosing a move opens the type tags for its hold (${JSON.stringify(tagBar)})`);
+  await clickText('Crimp');
+  await pause(200);
+  const tagged = await chrome.evaluate(`(() => { const { session } = window.ghostRoute; const id = session.beta.rows[1].holdId; return { tag: session.holds.find((h) => h.id === id).tag, pressed: document.querySelector('.tag-chip[aria-pressed=true]')?.textContent, status: document.getElementById('status').textContent, stored: JSON.parse(localStorage.getItem('ghost-route:holds:' + session.mainFile.name + ':' + session.mainFile.size)).find((h) => h.id === id).tag }; })()`);
+  check(tagged.tag === 'crimp' && tagged.pressed === 'Crimp' && tagged.stored === 'crimp' && /^Hold \d+ is a crimp on the route card\.$/.test(tagged.status), `a tag chip tags the hold and is kept on this device (${JSON.stringify(tagged)})`);
+  await clickText('Close');
+  await pause(200);
+  check(await chrome.evaluate(`document.getElementById('tag-bar').hidden`), 'the type tags close with their "×"');
+
   // hover over a hold shows the time spent there
   const holdPoint = await chrome.evaluate(`(() => {
     const { stage, session } = window.ghostRoute;
@@ -377,6 +389,14 @@ try {
   await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: holdPoint.x, y: holdPoint.y });
   await pause(200);
   check(await chrome.evaluate(`window.ghostRoute.stage.hoverHold === ${holdPoint.id}`), `hovering a hold picks it, to show the time spent there (hold ${holdPoint.id})`);
+  for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: holdPoint.x, y: holdPoint.y, button: 'left', clickCount: 1 });
+  await pause(300);
+  const clickedBar = await chrome.evaluate(`(() => { const { stage, session } = window.ghostRoute; return { sel: stage.selectedHold, open: !document.getElementById('tag-bar').hidden, label: document.querySelector('.tag-hold').textContent, want: 'Hold ' + session.beta.reachOrder.get(${holdPoint.id}) }; })()`);
+  check(clickedBar.sel === holdPoint.id && clickedBar.open && clickedBar.label === clickedBar.want, `clicking a hold on the picture opens its type tags (${JSON.stringify(clickedBar)})`);
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await pause(200);
+  check(await chrome.evaluate(`document.getElementById('tag-bar').hidden && window.ghostRoute.stage.selectedHold === null`), 'Escape closes the type tags and lets go of the hold');
   await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
 
   // the height trace: it is the scrubber
@@ -429,6 +449,21 @@ try {
   if (process.env.SMOKE_CARD) (await import('node:fs')).writeFileSync(process.env.SMOKE_CARD, Buffer.from(cardFile.png.split(',')[1], 'base64'));
   check(cardFile.type === 'image/png' && cardFile.w === 1080 && cardFile.h === 1920 && cardFile.size > 100000, `Save route card downloads a 1080 x 1920 PNG (${cardFile.w}x${cardFile.h}, ${cardFile.size} bytes)`);
   check(cardFile.mark > 40 && cardFile.text > 400, `the card carries the wordmark and the result and stats (${cardFile.mark} and ${cardFile.text} light pixels)`);
+  // P2-5: numbered beta and the type tag on the saved PNG
+  const cardLabels = await chrome.evaluate(`(async () => {
+    const { session } = window.ghostRoute;
+    const labels = session.card.canvas.holdLabels || [];
+    const bmp = await createImageBitmap(session.card.blob);
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext('2d'); x.drawImage(bmp, 0, 0);
+    const crimp = labels.find((l) => l.tag === 'Crimp');
+    let light = 0;
+    if (crimp) { const d = x.getImageData(Math.round(crimp.x), Math.round(crimp.y), Math.round(crimp.w), Math.round(crimp.h)).data; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 600) light++; }
+    const numbers = labels.map((l) => l.number).filter((n) => n !== null);
+    const want = [...session.beta.numbered].map((id) => session.beta.reachOrder.get(id)).sort((a, b) => a - b);
+    return { count: labels.length, numbers: numbers.slice().sort((a, b) => a - b).join(), want: want.join(), crimp: crimp ? crimp.number : null, light, inside: labels.every((l) => l.x >= 0 && l.y >= 0 && l.x + l.w <= 1080 && l.y + l.h <= 1080) };
+  })()`);
+  check(cardLabels.numbers === cardLabels.want && cardLabels.crimp !== null && cardLabels.light > 40 && cardLabels.inside, `the saved card numbers the reached holds in reach order and shows the "Crimp" tag beside its number (${JSON.stringify(cardLabels)})`);
   check(/^Saved ghost-route-card-\d{8}-\d{4}\.png to your downloads\.$/.test(await text('#status')), `status line names the card file (${await text('#status')})`);
   await clickText('Back to the climb');
   await pause(600);
@@ -581,6 +616,61 @@ try {
   await pause(700);
   const mini = await chrome.evaluate(`(() => { const t = document.getElementById('trace'); const r = t.getBoundingClientRect(); return { inBar: t.parentElement.id === 'transport', h: Math.round(r.height), wide: document.documentElement.scrollWidth - innerWidth }; })()`);
   check(mini.inBar && mini.h === 48 && mini.wide <= 0, `phone: a 48 px trace sits in the pinned bar and the page does not scroll sideways (${JSON.stringify(mini)})`);
+
+  // P2-4: the three hints, on your own video only, one line beside the control each points at
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await chrome.evaluate(`localStorage.clear()`);
+  const fileInput = async (n) => (await chrome.send('Runtime.evaluate', { expression: `document.querySelectorAll('input[type=file]')[${n}]` })).result.objectId;
+  const hintNow = () => chrome.evaluate(`(() => { const h = document.getElementById('hint'); const t = document.querySelector('.hint-target'); if (h.hidden || !t) return null; const a = h.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { text: h.querySelector('.hint-text').textContent, count: h.querySelector('.hint-count').textContent, target: t.id || t.getAttribute('aria-label'), gap: Math.round(Math.max(b.top - a.bottom, a.top - b.bottom)), lines: Math.round(a.height), wide: document.documentElement.scrollWidth - innerWidth }; })()`);
+  const loadOwn = async () => {
+    await chrome.send('Page.navigate', { url: server.url });
+    await waitFor(() => chrome.evaluate(`!!document.getElementById('first-run-plate')`), 'the first-run plate (hints)');
+    await chrome.send('DOM.setFileInputFiles', { files: [path.join(root, 'samples', 'climb-now.mp4')], objectId: await fileInput(0) });
+    await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.scans.main`), 'your own video read', 60000);
+    await pause(300);
+  };
+  await loadOwn();
+  const h1 = await hintNow();
+  check(h1 && h1.count === '1 of 3' && h1.text === 'Tap a hold on the picture' && h1.target === 'tap-btn' && h1.gap >= 0 && h1.gap < 24 && h1.lines <= 40, `your own video: step 1 sits beside "Tap holds", one line (${JSON.stringify(h1)})`);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await pause(500);
+  const h1phone = await hintNow();
+  check(h1phone && h1phone.wide <= 0 && h1phone.lines <= 40, `phone: the hint stays one line and nothing scrolls sideways (${JSON.stringify(h1phone)})`);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await pause(300);
+  await clickText('Tap holds');
+  const seedPoint = await chrome.evaluate(`(async () => {
+    const demo = await (await fetch('samples/demo-holds.json')).json();
+    const h = demo.holds[0];
+    const { stage } = window.ghostRoute;
+    const c = stage.canvas.getBoundingClientRect();
+    const v = stage.view;
+    return { x: c.left + ((h.seed.x - v.x0) / (v.x1 - v.x0)) * c.width, y: c.top + ((h.seed.y - v.y0) / (v.y1 - v.y0)) * c.height };
+  })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: seedPoint.x, y: seedPoint.y, button: 'left', clickCount: 1 });
+  await waitFor(() => chrome.evaluate(`window.ghostRoute.session.holds.length > 0`), 'a hold from the tap', 8000);
+  await pause(200);
+  const h2 = await hintNow();
+  check(h2 && h2.count === '2 of 3' && h2.text === 'Load an earlier attempt' && h2.target === 'Load an earlier attempt' && h2.gap >= 0 && h2.gap < 24, `after the first hold, step 2 sits beside the ghost's load button (${JSON.stringify(h2)})`);
+  await clickText('Tapping holds');
+  await chrome.send('DOM.setFileInputFiles', { files: [path.join(root, 'samples', 'climb-before.mp4')], objectId: await fileInput(1) });
+  await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.scans.ghost`), 'the earlier attempt read', 60000);
+  await pause(300);
+  const h3 = await hintNow();
+  check(h3 && h3.count === '3 of 3' && h3.text === 'Press play' && h3.target === 'play-btn' && h3.gap >= 0 && h3.gap < 24, `after the ghost, step 3 sits beside Play (${JSON.stringify(h3)})`);
+  await clickText('Play');
+  await pause(400);
+  check((await hintNow()) === null && (await chrome.evaluate(`localStorage.getItem('ghost-route:hints')`)) === 'done', 'pressing play ends the hints and remembers it');
+  await clickText('Pause');
+  await loadOwn();
+  check((await hintNow()) === null, 'finished hints do not come back on the next visit');
+  await chrome.evaluate(`localStorage.removeItem('ghost-route:hints')`);
+  await loadOwn();
+  check((await hintNow()) !== null, 'with the hints not done, your own video brings step 1 back');
+  await clickText('Hide the hints');
+  await pause(200);
+  check((await hintNow()) === null && (await chrome.evaluate(`localStorage.getItem('ghost-route:hints')`)) === 'done' && !(await chrome.evaluate(`document.getElementById('stage-wrap').classList.contains('hint-pulse')`)), '"×" hides the hints for good');
+  await chrome.evaluate(`localStorage.clear()`);
 } catch (err) {
   check(false, err.message);
 }

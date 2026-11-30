@@ -105,6 +105,11 @@ Stored in ghost file JSON. Not stored in localStorage (too large).
 ```
 Computed when Body Trace provides pose data.
 
+### Guided first run and type tags (P2-4, P2-5)
+- `lib/hints.js` `hintStep({done, ownVideo, holds, ghost, played})` → 1, 2, 3 or null. Hints show only on the user's own video, never on the demo, so the one-click demo starts its race with nothing in the way.
+- `ui/hints.js` draws one line ("1 of 3", the step, "×") beside the control it points at (Tap holds, the ghost chip's load button, Play), with a 1 px ember ring on that control. Step 1 also pulses the picture's edge three times (not with reduced motion). The steps list is not repeated in the right column.
+- Type tags: clicking a hold on the picture (outside Tap holds) or choosing a move opens a bar over the bottom of the picture: "Hold n", five chips, "×". `lib/holds.js` `setHoldTag`, `lib/cardtext.js` `holdLabels`, `lib/cardframe.js` `placeLabels` (number plate and tag chip beside each hold, inside the card, not on another label).
+
 ### Demo state
 Loaded from `samples/demo-holds.json` and `samples/demo-pose.json` when "Watch the demo climb" is pressed. Files contain:
 - holds array (9 yellow holds)
@@ -605,6 +610,8 @@ Check `window.matchMedia('(prefers-reduced-motion: reduce)').matches` at startup
 - `ghost-route:holds:<fileName>:<fileSize>` → serialised hold list
 - `ghost-route:ghostStrength` → number 0.3..0.9
 - `ghost-route:graveyard` → array of {thumbnail, date, result, highPoint, ghostFile}
+- `ghost-route:hints` → `"done"` once the three first-run hints were dismissed or followed to Play; they never show again
+- a hold in the saved hold list may carry `tag`: one of `jug`, `crimp`, `sloper`, `pinch`, `foot` (an unknown tag is dropped on reading)
 
 Never throw if localStorage is blocked. Wrap in try/catch, fail silently.
 

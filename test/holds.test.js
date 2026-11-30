@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { addHold, removeHold, replaceHold, serialise, parse } from '../src/lib/holds.js';
+import { addHold, removeHold, replaceHold, serialise, parse, setHoldTag, HOLD_TAGS } from '../src/lib/holds.js';
 import fc from 'fast-check';
 
 test('addHold adds a hold to the list', () => {
@@ -149,5 +149,53 @@ test('R-P0-2.11 property: redoing a hold changes that hold only and keeps its id
       if (k === i) assert.deepStrictEqual(h, { ...list[i], seed });
       else assert.equal(h, list[k]);
     });
+  }), RUNS);
+});
+
+// ---- type tags (R-P2-3.2) ----
+
+test('setHoldTag gives one hold a type tag and leaves the others alone', () => {
+  const list = [{ id: 1, colour: 'yellow' }, { id: 2, colour: 'yellow' }];
+  const out = setHoldTag(list, 2, 'crimp');
+  assert.deepStrictEqual(out, [{ id: 1, colour: 'yellow' }, { id: 2, colour: 'yellow', tag: 'crimp' }]);
+  assert.deepStrictEqual(list[1], { id: 2, colour: 'yellow' }, 'the old list is not changed');
+});
+
+test('setHoldTag with null takes the tag off', () => {
+  const out = setHoldTag([{ id: 1, colour: 'red', tag: 'jug' }], 1, null);
+  assert.deepStrictEqual(out, [{ id: 1, colour: 'red' }]);
+});
+
+test('setHoldTag refuses a word that is not a tag, and an unknown hold', () => {
+  const list = [{ id: 1, colour: 'red', tag: 'jug' }];
+  assert.equal(setHoldTag(list, 1, 'banana'), list);
+  assert.equal(setHoldTag(list, 1, 3), list);
+  assert.equal(setHoldTag(list, 99, 'crimp'), list);
+  assert.deepStrictEqual(HOLD_TAGS, ['jug', 'crimp', 'sloper', 'pinch', 'foot']);
+});
+
+test('parse keeps a known tag and drops an unknown one', () => {
+  const text = JSON.stringify([{ id: 1, colour: 'red', tag: 'pinch' }, { id: 2, colour: 'red', tag: 'banana' }]);
+  assert.deepStrictEqual(parse(text), [{ id: 1, colour: 'red', tag: 'pinch' }, { id: 2, colour: 'red' }]);
+});
+
+test('R-P2-3.2 property: a tagged hold list reads back with its tags, and only the chosen hold changes', () => {
+  fc.assert(fc.property(holdListArb, fc.nat(), fc.constantFrom(...HOLD_TAGS, null), (list, pick, tag) => {
+    fc.pre(list.length > 0);
+    const i = pick % list.length;
+    const out = setHoldTag(list, list[i].id, tag);
+    assert.equal(out.length, list.length);
+    out.forEach((h, k) => {
+      if (k !== i) assert.equal(h, list[k]);
+      else assert.equal(h.tag, tag === null ? undefined : tag);
+    });
+    assert.deepStrictEqual(parse(serialise(out)), out);
+  }), RUNS);
+});
+
+test('R-P2-3.2 property: any word that is not a tag leaves the list as it was', () => {
+  fc.assert(fc.property(holdListArb, fc.nat(), fc.string(), (list, pick, word) => {
+    fc.pre(list.length > 0 && !HOLD_TAGS.includes(word));
+    assert.equal(setHoldTag(list, list[pick % list.length].id, word), list);
   }), RUNS);
 });

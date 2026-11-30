@@ -414,24 +414,26 @@
 
 ### Guided First Run
 
-- [ ] **P2-4. Three-step hints**
+- [x] **P2-4. Three-step hints**
   - On page load: show first-run plate (already in P0-4).
-  - After user loads own video: highlight step 1 in right column ("Tap a hold on the picture"), subtle pulse on stage, "Tap holds" button highlighted.
-  - After first hold added: highlight step 2 ("Load an earlier attempt"), ghost chip highlighted.
-  - After ghost loaded: highlight step 3 ("Press play"), Play button highlighted.
+  - After user loads own video: show step 1 in one line beside "Tap holds" ("1 of 3", "Tap a hold on the picture", "×"), subtle pulse on stage, "Tap holds" button highlighted. No steps list in the right column; no hints on the demo.
+  - After first hold added: show step 2 ("Load an earlier attempt") beside the ghost chip's load button, which is highlighted.
+  - After ghost loaded: show step 3 ("Press play") beside Play, which is highlighted.
   - After playback starts: dismiss hints.
   - Add "×" button to dismiss at any time.
   - Manual check: hints guide through first use, dismissible.
   - _Requirements: R-P2-2.1, R-P2-2.2, R-P2-2.3, R-P2-2.4, R-P2-2.5, R-P2-2.6_
+    - Checked: `npm test`: 280 tests, 280 pass (`test/hints.test.js`, properties R-P2-2.2 to 2.5); `node tools/smoke.mjs`: SMOKE PASSED, 105 checks, including no hint on the demo (race on screen 213 ms after the press), steps 1 to 3 beside Tap holds, the ghost load button and Play on your own video, one line at 1440 and 390 px, Play and "×" ending them for good. The steps sit beside their controls, not as a list in the right column; R-P2-2.2, this task and DESIGN-DIRECTION §3.3 now say so.
 
 ### Numbered Beta, Joint Angles, Graveyard
 
-- [ ] **P2-5. Numbered beta on route card**
+- [x] **P2-5. Numbered beta on route card**
   - On route card: draw hold numbers (in reach order) on plate beside each outline.
   - Add UI: tap a hold to choose type tag (jug, crimp, sloper, pinch, foot), appears as small chip beside number.
   - Type tags appear on saved route card PNG.
   - Manual check: holds numbered on card, tap to tag, tags saved.
   - _Requirements: R-P2-3.1, R-P2-3.2, R-P2-3.3_
+    - Checked: `npm test`: 280 tests, 280 pass (`setHoldTag`, `holdLabels`, `placeLabels` with properties R-P2-3.1 to 3.3); `node tools/smoke.mjs`: SMOKE PASSED, 105 checks, including the tag bar opening from a move and from a click on a hold, the tag kept on this device, and the saved PNG carrying numbers 1 to 3 in reach order with the "Crimp" chip drawn beside number 2.
 
 - [ ] **P2-6. Joint-angle strip**
   - Compute elbow and knee angles per frame from pose landmarks (angle between three points: shoulder-elbow-wrist, hip-knee-ankle).

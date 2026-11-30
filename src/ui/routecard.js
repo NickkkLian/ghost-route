@@ -8,11 +8,12 @@
  */
 
 import { LOOK, CANVAS, STAGE_FONTS, withAlpha } from './look.js';
-import { routeCrop, pickStrobeTimes } from '../lib/cardframe.js';
+import { routeCrop, pickStrobeTimes, placeLabels } from '../lib/cardframe.js';
+import { tagWord } from '../lib/cardtext.js';
 import { drawLightsGrade } from './stage.js';
 import { drawOldTrail, drawSkeleton } from './bodyfx.js';
 import { jointsAt, MIN_VISIBILITY } from '../lib/posetrack.js';
-import { drawFallMarker, formatClock } from './hud.js';
+import { drawFallMarker, formatClock, drawHoldLabel, holdLabelSize } from './hud.js';
 export { resultLine } from '../lib/cardtext.js';
 
 export const CARD_W = 1080;
@@ -27,7 +28,8 @@ const TILE = 40; // the card is split into tiles of this many pixels to count ho
  *   file: File, scan: {plate: object, samples: Array}, holds: Array,
  *   hesitation: {you: Map, ghost: Map} | null, trails: {you: Array | null, ghost: Array | null},
  *   poses: Array | null, starts: {you: number, ghost: number}, fall: {x: number, y: number, time: number, share: number} | null,
- *   sentence: string, stats: {time: string, moves: string, high: string}, logo: HTMLImageElement | null, when?: Date
+ *   sentence: string, stats: {time: string, moves: string, high: string}, logo: HTMLImageElement | null, when?: Date,
+ *   labels?: Array<{id: number, number: number | null, tag: string | null}>
  * }} d
  * @returns {Promise<HTMLCanvasElement>}
  */
@@ -123,6 +125,29 @@ export async function renderRouteCard(d) {
     ctx.stroke(path);
   }
   ctx.restore();
+
+  // numbered beta: the reach number and the type tag beside each hold (R-P2-3.1, R-P2-3.3)
+  if (d.labels && d.labels.length) {
+    const r = 20;
+    const byId = new Map(d.holds.map((h) => [h.id, h]));
+    const shown = [];
+    for (const l of d.labels) {
+      const hold = byId.get(l.id);
+      if (!hold || !hold.outline.length) continue;
+      const xs = hold.outline.map((p) => rect.x + p.x * rect.w);
+      const ys = hold.outline.map((p) => rect.y + p.y * rect.h);
+      const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      if (box.x1 < 0 || box.x0 > CARD_W || box.y1 < 0 || box.y0 > PHOTO_H) continue; // off the photo
+      const label = { number: l.number, tag: tagWord(l.tag) };
+      shown.push({ label, box, ...holdLabelSize(ctx, label, r) });
+    }
+    const spots = placeLabels(shown, { x0: 24, y0: 24, x1: CARD_W - 24, y1: PHOTO_H - 24 });
+    shown.forEach((s, i) => {
+      drawHoldLabel(ctx, spots[i].x, spots[i].y, s.label, r);
+      mark(spots[i].x, spots[i].y, spots[i].x + s.w, spots[i].y + s.h);
+    });
+    canvas.holdLabels = shown.map((s, i) => ({ ...s.label, x: spots[i].x, y: spots[i].y, w: s.w, h: s.h })); // what was drawn where, for the checks
+  }
 
   // the fall marker
   if (d.fall) {

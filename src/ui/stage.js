@@ -4,7 +4,8 @@
  */
 
 import { LOOK, CANVAS, STAGE_FONTS, withAlpha } from './look.js';
-import { drawClock, drawGauge, drawFallMarker, formatClock, chipText } from './hud.js';
+import { drawClock, drawGauge, drawFallMarker, formatClock, chipText, drawHoldLabel } from './hud.js';
+import { tagWord } from '../lib/cardtext.js';
 import { computeGap, heightAt } from '../lib/race.js';
 import { jointsAt, smoothPath, centroidPath } from '../lib/posetrack.js';
 import { distanceToOutline } from '../lib/contact.js';
@@ -539,10 +540,7 @@ export class Stage {
 
   /** A small numbered tag above each hold: the number the moves list uses for it. */
   drawHoldNumbers(ctx, rect, u) {
-    ctx.save();
-    ctx.font = `600 ${15 * u}px "Barlow Condensed", "Arial Narrow", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    const r = 10 * u;
     this.holds.forEach((hold, i) => {
       if (!hold.outline || hold.outline.length === 0) return;
       if (this.numberedHolds && !this.numberedHolds.has(hold.id)) return;
@@ -551,17 +549,9 @@ export class Stage {
       const x = (Math.min(...xs) + Math.max(...xs)) / 2;
       const y = Math.min(...ys) - 14 * u;
       const n = this.reachOrder && this.reachOrder.has(hold.id) ? this.reachOrder.get(hold.id) : i + 1;
-      ctx.beginPath();
-      ctx.arc(x, y, 10 * u, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(8, 11, 13, 0.82)';
-      ctx.fill();
-      ctx.lineWidth = 1.2 * u;
-      ctx.strokeStyle = 'rgba(238, 242, 236, 0.7)';
-      ctx.stroke();
-      ctx.fillStyle = LOOK.chalk;
-      ctx.fillText(String(n), x, y + 0.5 * u);
+      // the number stays centred above the hold; a type tag follows it to the right
+      drawHoldLabel(ctx, x - r, y - r, { number: n, tag: tagWord(hold.tag) }, r);
     });
-    ctx.restore();
   }
 
   /** How strongly a hold is lit by a hand that has just landed on it, and whose hand it was. */

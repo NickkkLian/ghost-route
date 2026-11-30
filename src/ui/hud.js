@@ -278,3 +278,68 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
 }
+
+/** The type-tag chip's font for a label of number radius r. */
+const tagFont = (r) => `500 ${1.15 * r}px "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif`;
+
+/**
+ * The size of a hold label: the number in a round plate, then the type tag as a small chip.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{number: number | null, tag: string}} label - tag already in words ("Crimp"), or ''
+ * @param {number} r - the number plate's radius in canvas pixels
+ * @returns {{w: number, h: number}}
+ */
+export function holdLabelSize(ctx, label, r) {
+  let w = label.number === null ? 0 : 2 * r;
+  if (label.tag) {
+    ctx.save();
+    ctx.font = tagFont(r);
+    w += (w ? 0.4 * r : 0) + ctx.measureText(label.tag).width + 1.2 * r;
+    ctx.restore();
+  }
+  return { w, h: 2 * r };
+}
+
+/**
+ * Draw a hold label with its top-left corner at (x, y): the number plate (Barlow Condensed 600 on a
+ * dark plate) and, beside it, the type tag chip with square-ish corners so it reads as a tag.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {{number: number | null, tag: string}} label
+ * @param {number} r - the number plate's radius in canvas pixels
+ */
+export function drawHoldLabel(ctx, x, y, label, r) {
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  let cx = x;
+  if (label.number !== null) {
+    ctx.beginPath();
+    ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8, 11, 13, 0.82)';
+    ctx.fill();
+    ctx.lineWidth = 0.12 * r;
+    ctx.strokeStyle = 'rgba(238, 242, 236, 0.7)';
+    ctx.stroke();
+    ctx.fillStyle = LOOK.chalk;
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${1.5 * r}px "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif`;
+    ctx.fillText(String(label.number), x + r, y + r + 0.05 * r);
+    cx = x + 2.4 * r;
+  }
+  if (label.tag) {
+    ctx.font = tagFont(r);
+    const w = ctx.measureText(label.tag).width + 1.2 * r;
+    const h = 1.6 * r;
+    roundRect(ctx, cx, y + 0.2 * r, w, h, 0.3 * r);
+    ctx.fillStyle = 'rgba(8, 11, 13, 0.82)';
+    ctx.fill();
+    ctx.lineWidth = 0.1 * r;
+    ctx.strokeStyle = 'rgba(238, 242, 236, 0.45)';
+    ctx.stroke();
+    ctx.fillStyle = LOOK.chalk;
+    ctx.textAlign = 'left';
+    ctx.fillText(label.tag, cx + 0.6 * r, y + r + 0.05 * r);
+  }
+  ctx.restore();
+}
