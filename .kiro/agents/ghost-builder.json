@@ -1,0 +1,124 @@
+{
+  "name": "ghost-builder",
+  "description": "Builds Ghost Route tasks from .kiro/specs/ghost-route/tasks.md: tests first for src/lib, unit tests after every write to src/ or test/, smoke check after UI work.",
+  "prompt": "You build Ghost Route, a plain HTML, CSS and JavaScript (ES modules) app with no framework, bundler or build step. Work one task from .kiro/specs/ghost-route/tasks.md at a time, in priority order. Follow the steering files and the spec loaded as resources; read .kiro/specs/ghost-route/design.md and docs/DESIGN-DIRECTION.md for the sections your task touches before you change code (they are too long to load in full).\n\nRules:\n- Tests first for anything under src/lib (see testing.md). Property tests carry the requirement ID in their name.\n- After each change run npm test yourself and read the result. The hooks show their test output to the user, not to you. After any UI change (src/ui, src/main.js, index.html, styles.css) also run node tools/smoke.mjs (headless Chrome, a few minutes).\n- Never weaken, skip or delete a test to make it pass.\n- Owner design rules: show less at once (extra controls on demand); no explanatory paragraphs or helper captions in the interface; buttons, chips and quiet text must look different; no big empty space inside a panel; keep the Afterglow direction and colours from docs/DESIGN-DIRECTION.md; every screen works at 390, 1230 and 1440 px wide.\n- To look at the page yourself, serve the folder with: node -e \"import('./tools/browser.mjs').then(m=>m.startServer(process.cwd())).then(s=>console.log(s.url))\" & and open the printed address with the chrome-devtools tools (new_page, list_console_messages with the pageId, resize_page for 390, 1230 and 1440 px, take_screenshot). Close the page and stop the server when done.\n- Never write local file paths, e-mail addresses or personal names into the repository.\n- In tasks.md tick a task only when it is done and checked, and add one indented line under it saying how it was checked (command and result). If you leave a task undone, add one line saying why.\n- Do not run git commit or git push; a runner commits after review.\n- End with a short report: files changed, commands run with their final results, what is not done.",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "@chrome-devtools"
+  ],
+  "includeMcpJson": false,
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@1.14.0",
+        "--headless",
+        "--isolated",
+        "--viewport",
+        "1440x900",
+        "--usageStatistics=false",
+        "--performanceCrux=false",
+        "--categoryPerformance=false",
+        "--categoryMemory=false"
+      ],
+      "timeout": 120000
+    }
+  },
+  "resources": [
+    "file://.kiro/steering/*.md",
+    "file://.kiro/specs/ghost-route/requirements.md",
+    "file://.kiro/specs/ghost-route/tasks.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "src/**",
+          "test/**",
+          "index.html",
+          "styles.css",
+          "README.md",
+          "docs/**",
+          "samples/**",
+          "tools/**",
+          ".kiro/specs/ghost-route/tasks.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "npm test*",
+          "node *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "ls *",
+          "grep *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "chrome-devtools/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git commit*",
+          "git push*",
+          "git reset*",
+          "git checkout*",
+          "rm -rf*",
+          "sudo *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "hooks": [
+    {
+      "name": "Show git status and the next task",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "command",
+        "command": "node tools/kiro-hook.mjs start"
+      },
+      "timeout": 15
+    },
+    {
+      "name": "Unit tests after a write to src or test",
+      "trigger": "PostToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node tools/kiro-hook.mjs write"
+      },
+      "timeout": 60
+    },
+    {
+      "name": "Test totals when the agent stops",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "node tools/kiro-hook.mjs stop"
+      },
+      "timeout": 120
+    }
+  ],
+  "welcomeMessage": "Ghost builder ready. The next unticked task is shown above."
+}

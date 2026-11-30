@@ -78,10 +78,11 @@ Notes:
 Ghost Route is an entry for Kiroween 2026 (category: Frankenstein), made with Kiro. What is in the repository:
 
 - **Spec-driven development.** `.kiro/specs/ghost-route/` holds `requirements.md` (acceptance criteria in EARS form), `design.md` and `tasks.md` (55 tasks in three priority groups, each with its own check). Kiro's spec workflow in the Kiro CLI produced them from the product brief (`docs/BRIEF-v2.md`) and the design direction (`docs/DESIGN-DIRECTION.md`).
-- **Steering.** `.kiro/steering/` has four files: `product.md`, `tech.md`, `structure.md` and `style.md`. They fix the stack, the folder rules, the testing rule and the look, and were rewritten for the v2 scope during the spec run.
+- **Steering.** `.kiro/steering/` has five files: `product.md`, `tech.md`, `structure.md`, `style.md` and `testing.md`. They fix the stack, the folder rules, the look and the testing rules (tests first, property tests named by requirement ID, no weakened tests). The first four were rewritten for the v2 scope during the spec run.
 - **Hooks.** `.kiro/hooks/test-on-save.json` runs the unit tests when a file in `src/lib/` or `test/` is saved.
+- **Custom agents.** `.kiro/agents/ghost-builder.json` builds one task at a time. It loads the steering files and the spec, and its hooks (in `tools/kiro-hook.mjs`) show the git status and the next open task at the start, run the unit tests after each write to `src/` or `test/`, and print the test totals when it stops (hook output is shown to the user; the agent runs `npm test` itself). It also starts the Chrome DevTools MCP server (`npx chrome-devtools-mcp`, headless) so it can open the page and read the console. `.kiro/agents/ghost-reviewer.json` is read-only: it may run only `git status --short`, `git diff` (without `--output`), `grep`, `npm test` and `node tools/smoke.mjs`, with no redirection, pipes or chaining, and it reads every new file that `git status` lists, and it reports `BLOCKING:` and `MINOR:` findings against the steering, the design rules and the task's requirement IDs. Run them with `kiro-cli chat --agent ghost-builder` (or `ghost-reviewer`); with `--no-interactive` add `--agent-engine v3`.
 - **Run logs.** `docs/kiro-log/` keeps the raw output of the Kiro CLI runs.
-- **Tools used.** Kiro CLI. The Kiro IDE, Kiro Web and Kiro Crew were not used; the project has no custom agents, MCP servers or powers.
+- **Tools used.** Kiro CLI. The Kiro IDE, Kiro Web and Kiro Crew were not used; the project has no powers.
 
 ## Third-party parts
 
