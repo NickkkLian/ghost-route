@@ -42,7 +42,7 @@ The property tests use [fast-check](https://fast-check.dev/) with a fixed seed p
 
 `npm run smoke` needs Google Chrome installed at its usual place and a network connection (it loads the pose model once from its CDN to check that path), and takes about five minutes, because it records a whole race in real time and reads both clips with the pose model.
 
-`node tools/make-pose.mjs` rebuilds `samples/demo-pose.json` (the demo's saved body reading) and `node tools/make-wall.mjs` rebuilds `samples/demo-wall.json` (its saved wall reading, so the demo starts at once); `node tools/measure-moves.mjs` prints the moves found on each demo clip with the frame times to check by eye. `node tools/measure-angles.mjs` prints how steady the elbow and knee angles are on the demo clips (too noisy for the joint-angle strip, so it is not built).
+`node tools/make-pose.mjs` rebuilds `samples/demo-pose.json` (the demo's saved body reading) and `node tools/make-wall.mjs` rebuilds `samples/demo-wall.json` (its saved wall reading, so the demo starts at once); `node tools/measure-moves.mjs` prints the moves found on each demo clip with the frame times to check by eye. `node tools/measure-angles.mjs` prints how steady the elbow and knee angles are on the demo clips (too noisy for the joint-angle strip, so it is not built). `node tools/measure-follow.mjs` (needs `ffmpeg`) prints how well hold patches can be followed on the demo clips and on a shifted copy of them (too often covered by the climber for "Follow the camera", so the switch is not built yet).
 
 ## Manual check list
 

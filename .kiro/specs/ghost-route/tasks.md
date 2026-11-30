@@ -455,11 +455,12 @@
 
 ### Block Matching (Optional P2)
 
-- [ ] **P2-8. Block matching (tests first)**
+- [x] **P2-8. Block matching (tests first)**
   - Write `test/blockmatch.test.js` with case: patch moved by (3, -2) found with score near 0.
   - Write `src/lib/blockmatch.js` until tests pass.
   - Run `npm test`, confirm pass.
   - _Requirements: R-P2-6.1_
+    - Checked: `node --test test/blockmatch.test.js` failed first on the missing exports, then `npm test`: 319 tests, 319 pass (`matchPatch` finds the (3, −2) move with score 0, plus `toGray`, `followPatch`, `offsetAt` with failure cases; every function has a property, R-P2-6.1, 6.2, 6.3).
 
 - [ ] **P2-9. Follow the camera UI**
   - Add "Follow the camera" switch.
@@ -468,6 +469,7 @@
   - When off: return holds to tapped positions.
   - Manual check: on handheld clip, holds follow the wall. Poor match doesn't jump. Switch off restores.
   - _Requirements: R-P2-6.1, R-P2-6.2, R-P2-6.3_
+    - Not done: it cannot be shown working without jumps. `node tools/measure-follow.mjs` (16 × 16 patch at 90 × 160, every demo hold, every 0.2 s): on the tripod demo clips no hold moves, but the climber covers the route's holds so often that 603 of 708 and 775 of 900 readings are kept in place for a poor match (median difference from the tapped frame 41 and 54 grey levels); on a shifted copy (known wobble up to 5 px) 545 of 708 and 731 of 900 readings end more than 1.5 px off, up to 10 px. A looser threshold (20) moves holds on the tripod clips (117 and 296 readings) and still leaves 464 and 609 off; a climber-free wall plate as reference and a double-size copy did no better (one-off runs, not kept). R-P2-6 is marked as waiting for the owner's decision.
 
 ---
 

@@ -466,6 +466,8 @@ Everything runs on the user's device in the browser. No video or data is uploade
 
 ### R-P2-6: Block matching (follow the camera)
 
+**Status: the matching library is built and tested; the "Follow the camera" switch is not built (waiting for the owner's decision).** On the demo clips the route's holds are under the climber most of the time, so a patch around a hold rarely matches how it looked when tapped: the mean difference at a still hold is 41 and 54 grey levels (median, the two clips), and at the default threshold 603 of 708 and 775 of 900 readings are kept in place for a poor match. On a shifted copy of the same clips (known wobble up to 5 px) 545 of 708 and 731 of 900 readings end more than 1.5 px from where the camera put the hold; trusting poorer matches makes holds move on the tripod clips (117 and 296 readings) without fixing the shifted ones (`node tools/measure-follow.mjs`, details under task P2-9). If the owner accepts the cut, 6.1 to 6.3 stay library-only; if not, they stand as written.
+
 **User Story:** As a climber who filmed handheld, I want the glows to follow the wall, so that the outlines stay on the holds.
 
 **Acceptance Criteria:**

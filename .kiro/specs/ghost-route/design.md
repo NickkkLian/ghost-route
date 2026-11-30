@@ -281,7 +281,15 @@ export function parseGhostFile(text) {}
  */
 export function matchPatch(grayA, grayB, width, height, patch, searchRadius) {}
 ```
-Sum of absolute differences in search window. Used for P2 "Follow the camera".
+Sum of absolute differences in search window. Used for P2 "Follow the camera". `matchPatch` takes `x, y` as the patch's top-left corner, gives ties to the smallest move (a flat wall never moves a hold) and returns null for a patch outside the frame. Three helpers sit beside it:
+```js
+toGray({ data, width, height })                        // RGBA -> Uint8Array grey, null on a bad buffer
+followPatch(frames, width, height, patch, { radius = 3, maxScore = 12, ref = 0 })
+  // -> [{dx, dy, ok}] per frame from the reference frame: the patch is always compared with the
+  //    reference frame and searched around its last good place; a match worse than maxScore keeps
+  //    the last good place (ok false, R-P2-6.2)
+offsetAt(track, times, t)                              // -> {dx, dy} of the reading at or before t
+```
 
 ---
 
@@ -554,7 +562,7 @@ One test file per `src/lib/` file. Use small synthetic images built in code.
 - `hesitation.test.js`: 3 moves on same hold totalling 2.1 s returns 2.1 for that hold.
 - `holds.test.js`: add, remove, replace; serialise then parse returns same list; parse of garbage returns empty list.
 - `ghostfile.test.js`: serialise then parse returns same data; parse of old version returns null.
-- `blockmatch.test.js` (P2): patch moved by (3, -2) found with score near 0.
+- `blockmatch.test.js` (P2): patch moved by (3, -2) found with score near 0; a covered hold keeps its last good place; properties R-P2-6.1 (a shifted patch is found, the match stays in the window), R-P2-6.2 (no jump past the window, a poor match never moves a hold, a still camera never moves one), R-P2-6.3 (the move at a time is one of the readings).
 
 ### Manual checks (checklist in README.md)
 - Load demo clips; tap five holds; play with ghost; Lights out; Body trace on
