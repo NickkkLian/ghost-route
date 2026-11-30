@@ -6,7 +6,7 @@
 import { LOOK, CANVAS, STAGE_FONTS, withAlpha } from './look.js';
 import { drawClock, drawGauge, drawFallMarker, formatClock, chipText, drawHoldLabel } from './hud.js';
 import { tagWord } from '../lib/cardtext.js';
-import { computeGap, heightAt } from '../lib/race.js';
+import { computeGap, heightAt, climbFinished } from '../lib/race.js';
 import { jointsAt, smoothPath, centroidPath } from '../lib/posetrack.js';
 import { distanceToOutline } from '../lib/contact.js';
 import { drawSkeleton, drawOldTrail, drawFreshTrail } from './bodyfx.js';
@@ -741,7 +741,8 @@ export class Stage {
 
   /**
    * Work out the race for this frame: gap, who leads, the fall, and the chip's animation.
-   * @returns {{fallen: boolean, since: number, chip: object | null, yourY: number, ghostY: number | null}}
+   * @returns {{fallen: boolean, since: number, chip: object | null, gap: object, finished: boolean, ghostElapsed: number, elapsed: number, at: number}}
+   *   finished: your climb is over, so the gap is the race result; at: the frame time it was worked out
    */
   updateRace(now) {
     const player = this.player;
@@ -761,11 +762,24 @@ export class Stage {
     const since = fallen ? (hud.fellWall === -Infinity ? Infinity : now - hud.fellWall) : 0;
 
     const gap = computeGap(race.yourPath, race.ghostPath, elapsed);
+    // once your climb is finished, computeGap gives the one race result (the route card's)
+    const finished = climbFinished(race.yourPath, elapsed);
     const kind = fallen ? 'fell' : gap.leader;
 
-    // a change of leader holds for 0.3 s, and the chip changes at most once a second
+    // a change of leader holds for 0.3 s, and the chip changes at most once a second;
+    // at the finish the result shows at once and stays, so the chip never flicks back
     const c = CANVAS.clock;
-    if (hud.shown === null || !player.playing) {
+    if (finished && hud.shown !== null && player.playing) {
+      if (kind !== hud.shown) {
+        hud.prev = hud.shown;
+        hud.shown = kind;
+        hud.since = now;
+        hud.changeAt = now;
+      }
+      hud.textGap = gap.gap;
+      hud.textAt = now;
+      hud.pending = null;
+    } else if (hud.shown === null || !player.playing) {
       if (hud.shown !== kind) {
         hud.prev = null;
         hud.shown = kind;
@@ -784,6 +798,8 @@ export class Stage {
         hud.since = now;
         hud.changeAt = now;
         hud.pending = null;
+        hud.textGap = gap.gap; // the number changes with the leader, never "0.0 s behind"
+        hud.textAt = now;
       }
     } else {
       hud.pending = null;
@@ -797,7 +813,7 @@ export class Stage {
     const fade = LOOK.reducedMotion || !hud.prev ? 1 : Math.min(1, sinceChange / c.fadeMs);
     const pulse = LOOK.reducedMotion || !hud.prev ? 1 : Math.min(1, sinceChange / c.pulseMs);
     const chip = { kind: hud.shown, text: chipText(hud.shown, hud.textGap, race.fall ? race.fall.time : 0), prevKind: hud.prev, fade, pulse };
-    this.lastState = { fallen, since, chip, gap, ghostElapsed, elapsed };
+    this.lastState = { fallen, since, chip, gap, finished, ghostElapsed, elapsed, at: now };
     return this.lastState;
   }
 

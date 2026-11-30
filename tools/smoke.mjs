@@ -657,6 +657,20 @@ try {
   check(await chrome.evaluate(`document.getElementById('grave-btn').hidden && document.getElementById('past-btn').hidden`), 'P2-7: "Save to graveyard" waits until the climb is finished, and with nothing kept there is no list');
   await chrome.evaluate(`(() => { const g = window.ghostRoute; const p = g.stage.race.yourPath; g.player.seek(g.player.mainStart + p[p.length - 1].t - 0.6); })()`);
   await waitFor(() => chrome.evaluate(`!document.getElementById('grave-btn').hidden`), 'the graveyard offer at the end of the climb', 10000);
+  // from the offer to the end of the race, still playing: the Result chip, the clock chip on the
+  // picture and the status line keep the one finished result (the live gap just before was 1.3 s)
+  const afterFinish = [];
+  for (let i = 0; i < 150; i++) {
+    const r = await chrome.evaluate(`(() => { const g = window.ghostRoute; const s = g.stage.lastState; return { t: +g.player.time.toFixed(2), playing: g.player.playing, end: g.player.time >= g.player.timelineEnd() - 0.1, result: document.querySelector('.rchip').textContent, clock: s && s.chip ? s.chip.text : '', status: document.getElementById('status').textContent }; })()`);
+    afterFinish.push(r);
+    if (!r.playing || r.end) break;
+    await pause(100);
+  }
+  const finishGap = (str) => { const m = /([\d.]+) s (ahead|behind)/.exec(str); return m ? `${m[1]} ${m[2]}` : null; };
+  const seen = new Set(afterFinish.flatMap((r) => [r.result, r.clock, r.status]).map(finishGap).filter(Boolean));
+  const statusReads = afterFinish.filter((r) => finishGap(r.status)).length;
+  check(afterFinish.length >= 5 && statusReads >= 3 && seen.size === 1 && !afterFinish.some((r) => /\b1\.3 s/.test(`${r.result} ${r.clock} ${r.status}`)),
+    `from the graveyard offer to the end of the race, both chips and the status line read one result and never 1.3 s (${afterFinish.length} readings, ${statusReads} with the race in the status line, gaps seen ${JSON.stringify([...seen])}, last ${JSON.stringify(afterFinish[afterFinish.length - 1])})`);
   await clickText('Pause').catch(() => {});
   // the finished race: the Result chip, the status line and the route card give the same gap, same way round
   await waitFor(() => chrome.evaluate(`!!window.ghostRoute.session.card.sentence`), 'the route card sentence', 30000);

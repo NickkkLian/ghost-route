@@ -1128,23 +1128,30 @@ function placeTrace() {
 function uiLoop(now) {
   trace.setPlayhead(player.time - player.mainStart);
   soundTick();
+  const state = stage.lastState;
   const climb = stage.race || session.ownClimb;
-  if (climb && climbFinished(climb.yourPath, player.time - player.mainStart)) {
+  // while the stage is drawing a race, the finish is the one it drew last, so the chips, the
+  // status line and the offer all change in the same frame
+  const live = Boolean(stage.race && state && now - state.at < 250);
+  const finished = live ? state.finished : Boolean(climb && climbFinished(climb.yourPath, player.time - player.mainStart));
+  const justFinished = finished && !uiLoop.finished;
+  uiLoop.finished = finished;
+  if (finished) {
     if (session.holdResult && stage.race) finishRace();
     if (!session.grave.finished) {
       session.grave.finished = true;
       refreshGraveOffer();
     }
   }
-  if (now >= nextTick) {
+  if (now >= nextTick || justFinished) {
     nextTick = now + 100;
     hints.place();
     const duration = player.timelineEnd();
     controls.updateTime(Math.min(player.time, duration), duration);
-    const state = stage.lastState;
     const elapsed = Math.max(0, player.time - player.mainStart);
     controls.setResult(elapsed, state ? state.chip : null);
-    if (player.playing && state && !session.pinned && now - (uiLoop.sentenceAt || 0) > 1000) {
+    // the status line says the result as soon as the climb is finished, not up to a second later
+    if (player.playing && state && !session.pinned && (justFinished || now - (uiLoop.sentenceAt || 0) > 1000)) {
       uiLoop.sentenceAt = now;
       controls.showMessage(raceSentence(state));
     }
