@@ -506,6 +506,25 @@ try {
   }
   check(gEcto > 30 && (await chrome.evaluate(`window.ghostRoute.stage.fileGhost.track.mode === 'file'`)), `the ghost file draws its skeleton and trail with no video (${gEcto} ecto pixels)`);
 
+  // P2-1..P2-3: Sound is off by default; switched on, the race plays its cues with no console error
+  await chrome.send('Page.navigate', { url: server.url });
+  await waitFor(() => chrome.evaluate(`!!document.getElementById('first-run-plate')`), 'the first-run plate (sound)');
+  await clickText('Watch the demo climb');
+  await waitFor(() => chrome.evaluate(`document.getElementById('play-btn').textContent === 'Pause' && !!window.ghostRoute.session.sound.route`), 'the race to start (sound)', 30000);
+  check(await chrome.evaluate(`document.getElementById('sound-btn').getAttribute('aria-checked') === 'false' && window.ghostRoute.sound.ctx === null`), 'Sound is off by default and no audio is made');
+  const problemsBefore = problems.length;
+  await seekTo(0);
+  await clickText('Sound off');
+  await pause(8000); // the race plays: room tone, touches, the lead changing hands
+  const raceSound = JSON.parse(await chrome.evaluate(`(() => { const g = window.ghostRoute; const r = g.session.sound.route; const you = r ? r.touches.you : []; return JSON.stringify({ played: g.sound.played, touches: you.length, pitches: new Set(you.map((x) => Math.round(x.height * 7))).size, top: r ? r.topTime : null }); })()`));
+  check(raceSound.played > 0 && (raceSound.touches === 0 || raceSound.pitches > 1), `the race itself rings its cues, and your touches climb the ladder (${JSON.stringify(raceSound)})`);
+  await chrome.evaluate(`(() => { const s = window.ghostRoute.sound; s.playHoldFound([0.1, 0.5, 0.9]); for (const c of ['lights', 'fall', 'top']) s.play({ cue: c }); s.play({ cue: 'overtake', who: 'ghost' }); s.play({ cue: 'touch', who: 'ghost', height: 0.4 }); })()`);
+  await pause(1500);
+  const soundState = JSON.parse(await chrome.evaluate(`JSON.stringify({ on: document.getElementById('sound-btn').getAttribute('aria-checked'), label: document.getElementById('sound-btn').getAttribute('aria-label'), ctx: window.ghostRoute.sound.ctx && window.ghostRoute.sound.ctx.state, played: window.ghostRoute.sound.played })`));
+  check(soundState.on === 'true' && soundState.label === 'Sound on' && soundState.ctx && soundState.ctx !== 'closed' && soundState.played >= 8, `Sound on: the switch says so and the cues play (${JSON.stringify(soundState)})`);
+  await clickText('Sound on');
+  check(problems.length === problemsBefore && (await chrome.evaluate(`document.getElementById('sound-btn').getAttribute('aria-checked') === 'false'`)), `Sound on and off again writes no console error (${problems.length - problemsBefore})`);
+
   // P0-25: with reduced motion asked for, the picture holds still and the Lights switch at once
   await chrome.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await chrome.send('Page.navigate', { url: server.url });

@@ -23,6 +23,9 @@ export const TEXT = {
   lightsOn: 'Lights on',
   lightsOut: 'Lights out',
   lightsHint: 'Lights out: dim the wall so the two skeletons stand out',
+  soundOff: 'Sound off',
+  soundOn: 'Sound on',
+  noSound: 'This browser can\'t play sound. The replay works the same without it.',
   // line up
   yourStart: (t) => `Your climb starts at ${formatClock(t)}`,
   theirStart: (t) => `The earlier climb starts at ${formatClock(t)}`,
@@ -157,6 +160,7 @@ const ICONS = {
   side: '<rect x="3.5" y="5.5" width="7.5" height="13" rx="1.5"/><rect x="13" y="5.5" width="7.5" height="13" rx="1.5"/>',
   settings: '<path d="M5 8h4M13 8h6M5 16h8M17 16h2"/><circle cx="11" cy="8" r="2"/><circle cx="15" cy="16" r="2"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  sound: '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
 };
 
 /** An icon as an inline SVG, drawn in the text colour. @param {string} name */
@@ -251,9 +255,10 @@ export class Controls {
     const chips = h('div', { class: 'chips' }, you, ghost, this.els.lineUp);
 
     this.els.lights = switchButton('lights', TEXT.lightsOut, { id: 'lights-btn', title: TEXT.lightsHint, onClick: () => this.emit('lights') });
+    this.els.sound = switchButton('sound', TEXT.soundOff, { id: 'sound-btn', onClick: () => this.emit('sound') });
     this.els.modeBtns = [['ghost', TEXT.modeGhost], ['side', TEXT.modeSide]].map(([v, label]) => iconButton(v, label, { class: 'seg', 'data-mode': v, 'aria-pressed': String(v === 'ghost'), onClick: () => this.emit('mode', v) }));
     const mode = h('div', { class: 'segmented mode', role: 'group', 'aria-label': TEXT.modeLabel }, ...this.els.modeBtns);
-    header.replaceChildren(h('h1', { class: 'brand' }, mark, word), chips, h('div', { class: 'hdr-right' }, mode, this.els.lights));
+    header.replaceChildren(h('h1', { class: 'brand' }, mark, word), chips, h('div', { class: 'hdr-right' }, mode, this.els.sound, this.els.lights));
   }
 
   buildLineUp() {
@@ -471,6 +476,7 @@ export class Controls {
     this.roots.transport.querySelectorAll('button, input').forEach((el) => { el.disabled = !ready; });
     this.els.save.disabled = !ready;
     this.els.lights.disabled = !ready;
+    this.els.sound.disabled = !ready;
     this.els.loadGhostBtn.disabled = !ready;
     this.els.loadGhostFileBtn.disabled = !ready;
     this.els.ghostBlock.querySelectorAll('button, input').forEach((el) => { el.disabled = !ready; });

@@ -26,6 +26,7 @@ All paths in the page are relative, so the folder also works from a sub-folder.
 2. Or press **Load your own video** and pick an .mp4 saved from your phone. Tap a hold on the picture and every hold of the same colour lights up. Then **Load an earlier attempt** to bring in the ghost.
 3. **Save video** records the race once, at normal speed, and downloads a `.webm` file.
 4. **Body trace** reads the body of each climber on your device (the pose model is fetched once from a pinned CDN address; no model file is kept in this repository) and draws the two skeletons (yours solid orange, the ghost's dashed mint) and hip trails; with it off the two climbers show only as the path of their middle. The **Moves** list, the hold glow, the height trace beside the picture and the route card come from it. **Side by side** shows both clips at once. **Export ghost file** saves your body path as a small `.json` file (no video) that a friend can race with **Load ghost file**.
+5. **Sound** (off until you switch it on) is made in the browser, with no sound files: height is pitch, so each hand on a hold rings a note, the ghost answers an octave lower, and the lead changing, the ghost's fall, Lights out and the top each have their own sound. The saved video stays silent.
 
 Keys: `,` and `.` step one frame back and forward. On the height trace the arrow keys move 0.1 s and Shift + arrow 1 s. `Esc` closes the Line up panel and the route card.
 

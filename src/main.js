@@ -20,6 +20,8 @@ import { hipPath, smoothPath, centroidPath, MIN_COVERAGE } from './lib/posetrack
 import { computeBeta, gapWords, swingSentence, holdTimeRows } from './lib/beta.js';
 import { kindOf } from './lib/moves.js';
 import { timeAtHeight } from './lib/race.js';
+import { Sound } from './ui/sound.js';
+import { cuesBetween, touchList, holdHeights, topTouchTime } from './lib/soundcues.js';
 
 const player = new Player();
 const stage = new Stage();
@@ -27,11 +29,13 @@ const controls = new Controls();
 const taps = new Taps();
 const recorder = new Recorder();
 const trace = new Trace();
+const sound = new Sound();
 
 const session = {
   mainFile: null,
   ghostFile: null,
   scans: { main: null, ghost: null },
+  ownClimb: null, // with one clip: your height path and the route range, for the sound
   holds: [],
   tapMode: false,
   lightsManual: null, // null = follow the state, true/false = the user's choice
@@ -43,13 +47,14 @@ const session = {
   beta: null,
   selectedMove: null,
   card: { canvas: null, url: null, token: 0, open: false },
+  sound: { look: null, route: null }, // the last look at the race, and what in it rings
 };
 const reading = { main: null, ghost: null };
 let nextTick = 0;
 
 /** Start the app. */
 function init() {
-  window.ghostRoute = { session, stage, player, trace, controls };
+  window.ghostRoute = { session, stage, player, trace, controls, sound };
   initLook();
   controls.init({
     header: document.getElementById('header'),
@@ -273,27 +278,36 @@ async function scan(which, file) {
 function rebuildRace() {
   const { main, ghost } = session.scans;
   controls.setStarts(player.mainStart, player.ghostStart);
-  if (!main || !ghost) {
-    stage.setRace(null);
-    rebuildBeta();
-    return;
-  }
   const rel = (scan, start) => scan.samples.map((s) => ({ t: s.t - start, y: s.y }));
-  const a = rel(main, player.mainStart);
-  const b = rel(ghost, player.ghostStart);
   const startY = (samples) => {
     const ys = samples.filter((s) => s.t >= 0 && s.t <= 1 && s.y !== null).map((s) => s.y).sort((x, y) => x - y);
     return ys.length ? ys[Math.floor(ys.length / 2)] : null;
   };
-  const lows = [startY(a), startY(b)].filter((v) => v !== null);
-  const all = [...a, ...b].filter((s) => s.t >= 0 && s.y !== null).map((s) => s.y).sort((x, y) => x - y);
-  if (lows.length === 0 || all.length < 4) {
+  /** The route range (frame y of the start and the top) read from one or two climbs. */
+  const rangeOf = (...climbs) => {
+    const lows = climbs.map(startY).filter((v) => v !== null);
+    const all = climbs.flat().filter((s) => s.t >= 0 && s.y !== null).map((s) => s.y).sort((x, y) => x - y);
+    return lows.length === 0 || all.length < 4 ? null : { low: Math.max(...lows), high: all[Math.floor(all.length * 0.02)] };
+  };
+  session.ownClimb = null;
+  if (!main || !ghost) {
+    // with one clip there is no race, but the sound still needs your height (height is pitch)
+    const a = main ? rel(main, player.mainStart) : null;
+    const r = a ? rangeOf(a) : null;
+    if (r) session.ownClimb = { yourPath: heightPath(a, r.low, r.high), low: r.low, high: r.high };
     stage.setRace(null);
     rebuildBeta();
     return;
   }
-  const low = Math.max(...lows);
-  const high = all[Math.floor(all.length * 0.02)];
+  const a = rel(main, player.mainStart);
+  const b = rel(ghost, player.ghostStart);
+  const range = rangeOf(a, b);
+  if (!range) {
+    stage.setRace(null);
+    rebuildBeta();
+    return;
+  }
+  const { low, high } = range;
   const yourPath = heightPath(a, low, high);
   const ghostPath = heightPath(b, low, high);
   // Where the ghost came off the wall: its highest point in the last 6 seconds of its clip
@@ -387,6 +401,12 @@ function wireControls() {
     controls.setSwitch('fadeEnd', player.fadeAtEnd);
   });
   controls.on('bodyTrace', toggleBody);
+  controls.on('sound', () => {
+    const want = !sound.on;
+    const on = sound.setOn(want);
+    controls.setSwitch('sound', on, on ? TEXT.soundOn : TEXT.soundOff);
+    if (want && !on) controls.showMessage(TEXT.noSound, true);
+  });
   controls.on('mode', (mode) => {
     if (mode === 'side' && !player.hasGhost()) return;
     stage.setSideBySide(mode === 'side');
@@ -474,6 +494,7 @@ function wireTaps() {
     saveHoldsToStorage(session.mainFile);
     rebuildBeta();
     controls.showMessage(TEXT.holdsFound(found.length, colour));
+    sound.playHoldFound(holdHeights(found, stage.race || session.ownClimb));
     if (found.some((hold) => hold.tooLarge)) setTimeout(() => controls.showMessage(TEXT.tooLarge, true), 2000);
   });
   taps.on('removeHold', (id) => {
@@ -493,6 +514,7 @@ function resetBody(keepOn = false) {
   b.demoPose = null;
   session.beta = null;
   session.selectedMove = null;
+  session.sound.route = null;
   stage.setBeta(null);
   stage.setSelectedHold(null);
   stage.setBody({ on: keepOn && b.on, main: null, ghost: null });
@@ -628,6 +650,40 @@ function rebuildBeta() {
   rebuildTrace();
   updateStats();
   refreshCard();
+  session.sound.route = soundRoute();
+}
+
+/** What rings during the race: each hand reaching a hold, and the moment you reach the top. */
+function soundRoute() {
+  const race = stage.race || session.ownClimb;
+  const contacts = session.beta ? session.beta.contacts : null;
+  const yourPath = race ? race.yourPath : [];
+  const ghostPath = race && race.ghostPath ? race.ghostPath : [];
+  return {
+    touches: {
+      you: contacts && yourPath.length ? touchList(contacts.main, player.mainStart, yourPath, { firstOnly: true }) : [],
+      ghost: contacts && contacts.ghost && ghostPath.length ? touchList(contacts.ghost, player.ghostStart, ghostPath, { firstOnly: true }) : [],
+    },
+    topTime: contacts ? topTouchTime(contacts.main, player.mainStart, session.holds) : null,
+  };
+}
+
+/** Play the sounds for what changed since the last frame (nothing while Sound is off). */
+function soundTick() {
+  const state = stage.race ? stage.lastState : null;
+  const look = {
+    playing: player.playing,
+    you: player.time - player.mainStart,
+    ghost: player.hasGhost() ? player.ghostTarget().time - player.ghostStart : 0,
+    leader: state && state.chip ? state.chip.kind : null,
+    fallen: Boolean(state && state.fallen),
+    lightsOut: stage.isLightsOut(),
+  };
+  if (sound.ready) {
+    for (const cue of cuesBetween(session.sound.look, look, session.sound.route)) sound.play(cue);
+    sound.updateRoom(look.playing, look.lightsOut);
+  }
+  session.sound.look = look;
 }
 
 /** Give the height trace what it draws. */
@@ -887,6 +943,7 @@ function placeTrace() {
 /** Update the time display and the result block a few times a second. */
 function uiLoop(now) {
   trace.setPlayhead(player.time - player.mainStart);
+  soundTick();
   if (session.holdResult && stage.race) {
     const path = stage.race.yourPath;
     if (path.length && player.time - player.mainStart >= path[path.length - 1].t - 0.2) finishRace();

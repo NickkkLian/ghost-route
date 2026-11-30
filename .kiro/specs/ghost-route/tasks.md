@@ -386,21 +386,23 @@
 
 ### Sound
 
-- [ ] **P2-1. Web Audio setup**
+- [x] **P2-1. Web Audio setup**
   - Write `src/ui/sound.js`: init() creates AudioContext, master gain 0.8, DynamicsCompressorNode (threshold −18 dB, ratio 4, attack 5 ms, release 250 ms).
   - Add "Sound off" switch button (off by default), calls sound.init() on first switch on.
   - playRoomTone(), stopRoomTone(): sines at 55 Hz and 55.6 Hz, triangle at 110 Hz, low-pass 220 Hz, gain 0.10, cutoff drifts 180 ↔ 260 Hz at 0.08 Hz. In Lights out add white noise band-pass 900 Hz, gain 0.015.
   - Manual check: switch Sound on, room tone plays (low hum), Lights out adds noise.
   - _Requirements: R-P2-1.1, R-P2-1.9, R-P2-1.10_
+    - Checked after the review fix: `npm test`: 251 tests, 251 pass (every function in `src/lib/soundcues.js` now has a fast-check property, R-P2-1.1, 1.2, 1.3, 1.4, 1.7, 1.8; touches take their pitch from your own height path also with one clip; the chord plays on the first hand on the highest hold); `node tools/smoke.mjs`: SMOKE PASSED, 90 checks, including the race itself ringing cues at 2 different ladder notes. Not checked by ear, and not run with a single clip.
 
-- [ ] **P2-2. Touch and overtake sounds**
+- [x] **P2-2. Touch and overtake sounds**
   - playTouch(height, who): ladder = `[220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33]`, note = `round(heightFraction * 7)`. You: sine at note × 2 (gain 0.18) + note × 5.52 (gain 0.05), exponential decay 900 ms. Ghost: sine at note × 1 (gain 0.08), low-pass 1200 Hz, 90 ms delay with 0.3 feedback.
   - playOvertake(who): white noise band-pass Q 1.2, 0.6 s. You take lead: 300 → 2400 Hz, peak gain 0.22. Ghost takes it: 2400 → 300 Hz, peak gain 0.16.
   - Wire: on new contact, call sound.playTouch(). On leader change, call sound.playOvertake().
   - Manual check: hand touches hold, bell rings (you high, ghost low echoed). Leader changes, whoosh plays.
   - _Requirements: R-P2-1.2, R-P2-1.3, R-P2-1.4_
+    - Checked after the review fix: `npm test`: 251 tests, 251 pass (every function in `src/lib/soundcues.js` now has a fast-check property, R-P2-1.1, 1.2, 1.3, 1.4, 1.7, 1.8; touches take their pitch from your own height path also with one clip; the chord plays on the first hand on the highest hold); `node tools/smoke.mjs`: SMOKE PASSED, 90 checks, including the race itself ringing cues at 2 different ladder notes. Not checked by ear, and not run with a single clip.
 
-- [ ] **P2-3. Fall, lights, hold found, top sounds**
+- [x] **P2-3. Fall, lights, hold found, top sounds**
   - playFall(): sine gliding 220 → 55 Hz over 700 ms, gain 0.2 → 0. At +650 ms white noise low-pass 120 Hz, gain 0.25, 80 ms decay.
   - playLights(): white noise low-pass sweeping 2000 → 200 Hz over 600 ms, gain 0.12 → 0; sine 80 → 40 Hz over 500 ms, gain 0.18 → 0.
   - playHoldFound(height): triangle at 1320 Hz, attack 3 ms, decay 60 ms, gain 0.10. When whole colour found, play ladder notes for holds from lowest to highest, 35 ms apart, up to 12 notes.
@@ -408,6 +410,7 @@
   - Wire: ghost falls → playFall(); Lights out → playLights(); hold outline appears → playHoldFound(); reach last hold → playTop().
   - Manual check: ghost falls, breath + thud. Lights out, breaker. Hold found, tap. Top reached, chord.
   - _Requirements: R-P2-1.5, R-P2-1.6, R-P2-1.7, R-P2-1.8_
+    - Checked after the review fix: `npm test`: 251 tests, 251 pass (every function in `src/lib/soundcues.js` now has a fast-check property, R-P2-1.1, 1.2, 1.3, 1.4, 1.7, 1.8; touches take their pitch from your own height path also with one clip; the chord plays on the first hand on the highest hold); `node tools/smoke.mjs`: SMOKE PASSED, 90 checks, including the race itself ringing cues at 2 different ladder notes. Not checked by ear, and not run with a single clip.
 
 ### Guided First Run
 
